@@ -1,10 +1,10 @@
 // GENERADO por compile-routine.py — no editar a mano.
-// Fuente: bloque YAML de hipertrofia-6d-v3.md.
+// Fuente: bloque YAML de hipertrofia-6d-v4.md.
 // Para cambiar la rutina: edita el YAML en Brain y vuelve a compilar.
 
 export const CATALOG = {
-  "releaseId": "rutina-6d-v3",
-  "routineVersion": "rutina-6d-v3",
+  "releaseId": "rutina-6d-v4",
+  "routineVersion": "rutina-6d-v4",
   "sequence": [
     "d1",
     "d2",
@@ -23,7 +23,7 @@ export const CATALOG = {
         {
           "exerciseId": "jalon-pecho-neutro",
           "order": 1,
-          "sets": 3,
+          "sets": 4,
           "repMin": 8,
           "repMax": 10,
           "rir": 1,
@@ -35,7 +35,7 @@ export const CATALOG = {
         {
           "exerciseId": "remo-pecho-apoyado",
           "order": 2,
-          "sets": 3,
+          "sets": 4,
           "repMin": 8,
           "repMax": 12,
           "rir": 1,
@@ -57,7 +57,7 @@ export const CATALOG = {
           "notes": ""
         },
         {
-          "exerciseId": "pajaros-pec-deck",
+          "exerciseId": "seated-side-lateral-raise",
           "order": 4,
           "sets": 4,
           "repMin": 12,
@@ -69,8 +69,20 @@ export const CATALOG = {
           "notes": ""
         },
         {
-          "exerciseId": "curl-scott-barra-z",
+          "exerciseId": "pajaros-pec-deck",
           "order": 5,
+          "sets": 4,
+          "repMin": 12,
+          "repMax": 15,
+          "rir": 0,
+          "restSec": 75,
+          "kind": "peso",
+          "durationUnit": null,
+          "notes": ""
+        },
+        {
+          "exerciseId": "curl-scott-barra-z",
+          "order": 6,
           "sets": 3,
           "repMin": 10,
           "repMax": 12,
@@ -82,7 +94,7 @@ export const CATALOG = {
         },
         {
           "exerciseId": "curl-martillo-mancuernas",
-          "order": 6,
+          "order": 7,
           "sets": 3,
           "repMin": 10,
           "repMax": 12,
@@ -102,6 +114,18 @@ export const CATALOG = {
         {
           "exerciseId": "press-inclinado-mancuernas",
           "order": 1,
+          "sets": 4,
+          "repMin": 6,
+          "repMax": 10,
+          "rir": 1,
+          "restSec": 150,
+          "kind": "peso",
+          "durationUnit": null,
+          "notes": ""
+        },
+        {
+          "exerciseId": "press-militar",
+          "order": 2,
           "sets": 3,
           "repMin": 6,
           "repMax": 10,
@@ -112,21 +136,9 @@ export const CATALOG = {
           "notes": ""
         },
         {
-          "exerciseId": "press-plano-maquina",
-          "order": 2,
-          "sets": 2,
-          "repMin": 8,
-          "repMax": 10,
-          "rir": 1,
-          "restSec": 120,
-          "kind": "peso",
-          "durationUnit": null,
-          "notes": ""
-        },
-        {
           "exerciseId": "aperturas-pec-deck",
           "order": 3,
-          "sets": 2,
+          "sets": 3,
           "repMin": 10,
           "repMax": 12,
           "rir": 1,
@@ -193,7 +205,7 @@ export const CATALOG = {
         {
           "exerciseId": "extension-cuadriceps-reclinado",
           "order": 2,
-          "sets": 3,
+          "sets": 4,
           "repMin": 12,
           "repMax": 15,
           "rir": 0,
@@ -217,7 +229,7 @@ export const CATALOG = {
         {
           "exerciseId": "curl-femoral-sentado",
           "order": 4,
-          "sets": 3,
+          "sets": 4,
           "repMin": 10,
           "repMax": 12,
           "rir": 1,
@@ -253,7 +265,7 @@ export const CATALOG = {
         {
           "exerciseId": "crunch-polea-toracico",
           "order": 7,
-          "sets": 3,
+          "sets": 4,
           "repMin": 15,
           "repMax": 20,
           "rir": 1,
@@ -272,7 +284,7 @@ export const CATALOG = {
         {
           "exerciseId": "press-inclinado-smith",
           "order": 1,
-          "sets": 3,
+          "sets": 4,
           "repMin": 8,
           "repMax": 10,
           "rir": 1,
@@ -284,7 +296,7 @@ export const CATALOG = {
         {
           "exerciseId": "jalon-pecho-neutro",
           "order": 2,
-          "sets": 3,
+          "sets": 4,
           "repMin": 8,
           "repMax": 10,
           "rir": 1,
@@ -306,9 +318,21 @@ export const CATALOG = {
           "notes": ""
         },
         {
-          "exerciseId": "cruces-polea-inclinados",
+          "exerciseId": "pullover-polea",
           "order": 4,
-          "sets": 2,
+          "sets": 3,
+          "repMin": 12,
+          "repMax": 15,
+          "rir": 1,
+          "restSec": 75,
+          "kind": "peso",
+          "durationUnit": null,
+          "notes": ""
+        },
+        {
+          "exerciseId": "cruces-polea-inclinados",
+          "order": 5,
+          "sets": 3,
           "repMin": 12,
           "repMax": 15,
           "rir": 1,
@@ -319,7 +343,7 @@ export const CATALOG = {
         },
         {
           "exerciseId": "rotacion-externa-decubito",
-          "order": 5,
+          "order": 6,
           "sets": 2,
           "repMin": 15,
           "repMax": 20,
@@ -334,7 +358,7 @@ export const CATALOG = {
     {
       "id": "d5",
       "label": "Día 5",
-      "name": "Arms & Delts",
+      "name": "Hombros y brazos",
       "plan": [
         {
           "exerciseId": "elevacion-lateral-mancuernas",
@@ -361,8 +385,20 @@ export const CATALOG = {
           "notes": ""
         },
         {
-          "exerciseId": "extension-katana-unilateral",
+          "exerciseId": "elevacion-lateral-polea",
           "order": 3,
+          "sets": 4,
+          "repMin": 15,
+          "repMax": 20,
+          "rir": 0,
+          "restSec": 60,
+          "kind": "peso",
+          "durationUnit": null,
+          "notes": ""
+        },
+        {
+          "exerciseId": "extension-katana-unilateral",
+          "order": 4,
           "sets": 3,
           "repMin": 10,
           "repMax": 12,
@@ -374,7 +410,7 @@ export const CATALOG = {
         },
         {
           "exerciseId": "curl-inclinado-mancuernas",
-          "order": 4,
+          "order": 5,
           "sets": 3,
           "repMin": 8,
           "repMax": 10,
@@ -386,7 +422,7 @@ export const CATALOG = {
         },
         {
           "exerciseId": "pushdown-triceps-cuerda",
-          "order": 5,
+          "order": 6,
           "sets": 3,
           "repMin": 12,
           "repMax": 15,
@@ -398,7 +434,7 @@ export const CATALOG = {
         },
         {
           "exerciseId": "curl-polea-supinado",
-          "order": 6,
+          "order": 7,
           "sets": 2,
           "repMin": 10,
           "repMax": 12,
@@ -410,7 +446,7 @@ export const CATALOG = {
         },
         {
           "exerciseId": "flexion-muneca-banco",
-          "order": 7,
+          "order": 8,
           "sets": 3,
           "repMin": 15,
           "repMax": 20,
@@ -442,7 +478,7 @@ export const CATALOG = {
         {
           "exerciseId": "prensa-inclinada-45",
           "order": 2,
-          "sets": 3,
+          "sets": 4,
           "repMin": 10,
           "repMax": 12,
           "rir": 1,
@@ -498,6 +534,18 @@ export const CATALOG = {
           "kind": "peso",
           "durationUnit": null,
           "notes": ""
+        },
+        {
+          "exerciseId": "hanging-leg-raise",
+          "order": 7,
+          "sets": 3,
+          "repMin": 12,
+          "repMax": 15,
+          "rir": 1,
+          "restSec": 60,
+          "kind": "peso",
+          "durationUnit": null,
+          "notes": ""
         }
       ]
     }
@@ -541,6 +589,21 @@ export const CATALOG = {
       ],
       "name": "Remo Unilateral en Polea (Dorsal Bias)",
       "muscle": "espalda",
+      "equipment": "gym",
+      "unit": "kg",
+      "stepKg": 2.0,
+      "stepLb": 5,
+      "durationUnit": null,
+      "notes": ""
+    },
+    {
+      "id": "seated-side-lateral-raise",
+      "slug": "seated-side-lateral-raise",
+      "aliases": [
+        "seated_side_lateral_raise"
+      ],
+      "name": "Elevaciones Laterales Sentado (Mancuernas)",
+      "muscle": "hombro",
       "equipment": "gym",
       "unit": "kg",
       "stepKg": 2.0,
@@ -609,13 +672,13 @@ export const CATALOG = {
       "notes": ""
     },
     {
-      "id": "press-plano-maquina",
-      "slug": "press-plano-maquina",
+      "id": "press-militar",
+      "slug": "press-militar",
       "aliases": [
-        "press_plano_maquina"
+        "press_militar"
       ],
-      "name": "Press Plano (Máquina Selectorizada / Smith)",
-      "muscle": "pecho",
+      "name": "Press Militar Sentado (Mancuernas o Máquina, con Respaldo)",
+      "muscle": "hombro",
       "equipment": "gym",
       "unit": "kg",
       "stepKg": 2.0,
@@ -819,6 +882,21 @@ export const CATALOG = {
       "notes": ""
     },
     {
+      "id": "pullover-polea",
+      "slug": "pullover-polea",
+      "aliases": [
+        "pullover_polea"
+      ],
+      "name": "Pull-over en Polea Alta",
+      "muscle": "espalda",
+      "equipment": "gym",
+      "unit": "kg",
+      "stepKg": 2.0,
+      "stepLb": 5,
+      "durationUnit": null,
+      "notes": ""
+    },
+    {
       "id": "cruces-polea-inclinados",
       "slug": "cruces-polea-inclinados",
       "aliases": [
@@ -991,6 +1069,21 @@ export const CATALOG = {
       ],
       "name": "Elevación de Talones en Prensa (Pausa 2s)",
       "muscle": "pierna",
+      "equipment": "gym",
+      "unit": "kg",
+      "stepKg": 2.0,
+      "stepLb": 5,
+      "durationUnit": null,
+      "notes": ""
+    },
+    {
+      "id": "hanging-leg-raise",
+      "slug": "hanging-leg-raise",
+      "aliases": [
+        "hanging_leg_raise"
+      ],
+      "name": "Elevación de Rodillas en Silla Romana",
+      "muscle": "core",
       "equipment": "gym",
       "unit": "kg",
       "stepKg": 2.0,
