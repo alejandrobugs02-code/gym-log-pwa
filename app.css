@@ -16,6 +16,7 @@
   --good: #5fbf76;
   --warn: #e8a33d;
   --bad: #f2704e;
+  --lose: #ff4d4a;
   --radius: 10px;
   --tap: 48px;
   --display: "Avenir Next Condensed", "AvenirNextCondensed-Bold", "Arial Narrow", "Roboto Condensed", system-ui, sans-serif;
@@ -345,7 +346,7 @@ body:has(.rest:not(.hidden)) .toast { bottom: calc(140px + var(--safe-b) - var(-
 .sep { height: 1px; background: var(--line); margin: 16px 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
   button:active { transform: none; }
 }
 
@@ -517,3 +518,174 @@ body:has(.rest:not(.hidden)) .toast { bottom: calc(140px + var(--safe-b) - var(-
   outline: none;
   border-color: var(--accent);
 }
+
+/* --- liga --- */
+
+.up { color: var(--good); }
+.down { color: var(--lose); }
+.flat { color: var(--muted); }
+.crest { flex-shrink: 0; }
+
+.lp {
+  display: inline-block; min-width: 40px; padding: 2px 7px; border-radius: 6px; text-align: center;
+  font-size: .82rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.45;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.lg-card { display: block; width: 100%; text-align: left; padding: 12px 14px; }
+.lg-top { display: flex; align-items: center; gap: 12px; }
+.lg-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lg-rank { font-family: var(--display); font-size: 1.5rem; font-weight: 800; text-transform: uppercase; line-height: 1.1; }
+.lg-now { font-family: var(--display); font-size: 1.6rem; font-weight: 700; }
+.lg-now small { color: var(--muted); font-size: .85rem; }
+
+.lg-bar { display: block; height: 8px; margin: 10px 0; border-radius: 4px; background: var(--line); overflow: hidden; }
+.lg-bar i { display: block; height: 100%; border-radius: 4px; background: currentColor; }
+.lg-form { display: flex; align-items: center; gap: 6px; }
+.lg-form .muted { margin-right: auto; }
+.lg-note { display: block; margin-top: 8px; color: var(--muted); }
+
+.lg-stakes { padding: 11px 14px; }
+.lg-stakes .right { font-size: 1.05rem; }
+.lg-challenge { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; }
+.lg-challenge .tag { color: var(--warn); font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.lg-goal { font-size: 1.15rem; }
+.lg-open { width: 100%; margin-bottom: 12px; }
+
+.league-screen {
+  position: fixed; inset: 0; z-index: 45; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--bg);
+  padding: calc(var(--safe-t) + 18px) 14px calc(var(--safe-b) + 18px);
+}
+.league-screen > .btn-primary { position: sticky; bottom: 0; display: block; max-width: 652px; margin: 0 auto; box-shadow: 0 12px 0 10px var(--bg); }
+.league-body { max-width: 652px; margin: 0 auto; }
+.lg-result { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 6px 0 14px; }
+.lg-result .lg-verdict { font-family: var(--display); font-size: 1.15rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.lg-result.up .lg-verdict, .lg-result.up .lg-delta { color: var(--good); }
+.lg-result.down .lg-verdict, .lg-result.down .lg-delta { color: var(--lose); }
+.lg-result.up, .lg-result.down, .lg-result.flat { color: var(--text); }
+.lg-delta { font-family: var(--display); font-size: 4rem; font-weight: 800; line-height: 1; margin-bottom: 8px; }
+.lg-rank.big { font-size: 2.1rem; margin-top: 4px; }
+.lg-line { margin-top: 2px; }
+.lg-line.up { color: var(--good); }
+.lg-bar.big { width: 100%; height: 14px; border-radius: 7px; margin: 14px 0 6px; }
+.lg-bar.big i { border-radius: 7px; transition: width 1.1s cubic-bezier(.2, .8, .2, 1) calc(.25s + var(--wait, 0s)); }
+.lg-count { display: flex; justify-content: space-between; margin: 0 4px 10px; font-weight: 650; font-size: .92rem; }
+.lg-lift { display: flex; align-items: flex-start; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.lg-lift:first-child { border-top: 0; }
+.lg-lift b { display: block; font-weight: 650; }
+.lg-lift .lp { flex-shrink: 0; margin-top: 1px; }
+.lg-area { display: grid; grid-template-columns: 7.4em 1fr 6.9em auto; align-items: center; gap: 10px; padding: 7px 0; font-size: .9rem; }
+.lg-area .lg-bar { margin: 0; }
+.lg-area .lp { min-width: 28px; padding: 2px 5px; }
+.lg-trail { display: block; width: 100%; color: var(--text); }
+.lg-rules p { color: var(--muted); }
+
+/* --- medallas ---
+   Todo el movimiento es opcional: el estado base de cada pieza es el final, así que sin
+   animación (movimiento reducido o «tocar para saltar») la medalla se ve terminada. */
+
+.crest .m-wing, .crest .m-crown, .crest .m-core, .crest .m-ring { transform-box: view-box; }
+.crest .m-wing { transform-origin: 70px 70px; }
+.crest .m-crown { transform-origin: 100px 22px; }
+.crest .m-core, .crest .m-ring { transform-origin: 100px 80px; }
+
+/* Inicio: solo un brillo que cruza el metal cada siete segundos. */
+.lg-card .m-shine { animation: m-shine-loop 7s linear 1.2s infinite; }
+@keyframes m-shine-loop { 0%, 86% { transform: translateX(0); } 100% { transform: translateX(260px); } }
+
+.medal {
+  --w: 170px; --t0: 0s;
+  position: relative; isolation: isolate; pointer-events: none;
+  /* Recorta solo a los lados: arriba y abajo el destello y los fragmentos salen sin cortarse. */
+  overflow: hidden; overflow: clip visible;
+  width: min(100%, 340px); height: calc(var(--w) * .8 + 56px); margin: 0 auto 2px;
+}
+.medal[data-fx="liga"] { --t0: 1.1s; }
+.medal-box {
+  position: absolute; left: 50%; top: 50%; width: var(--w); height: calc(var(--w) * .8);
+  margin: calc(var(--w) * -.4) 0 0 calc(var(--w) * -.5);
+}
+.medal-box .crest, .medal-frag .crest { display: block; width: 100%; height: 100%; }
+.medal-aura {
+  position: absolute; inset: 0; z-index: -1; opacity: var(--aura, .2);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 60%, transparent), transparent);
+}
+.medal-wave {
+  position: absolute; left: 50%; top: 50%; width: var(--w); height: var(--w); opacity: 0;
+  margin: calc(var(--w) * -.5) 0 0 calc(var(--w) * -.5); border: 2px solid var(--c); border-radius: 50%;
+}
+.medal-wave.w2 { border-color: var(--c2); }
+.medal-flash {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--w) * 1.5); height: calc(var(--w) * 1.5);
+  margin: calc(var(--w) * -.75) 0 0 calc(var(--w) * -.75); opacity: 0; z-index: 2;
+  background: radial-gradient(closest-side, #fff 0%, color-mix(in srgb, var(--c) 55%, transparent) 45%, transparent 100%);
+}
+.medal-sparks { position: absolute; left: 0; top: -70px; width: 100%; height: calc(100% + 140px); pointer-events: none; z-index: 2; }
+
+/* Medalla vieja, grietas y fragmentos: solo existen al subir de liga y se ven mientras dura la rotura. */
+.medal-old, .medal-frag { opacity: 0; }
+.medal-cracks { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.medal-frags { opacity: 1; }
+.medal-frag { position: absolute; inset: 0; }
+
+.medal-art { z-index: 1; }
+
+/* Gana puntos: rebote suave, alas que se abren y un brillo. */
+.medal:is([data-fx="up"], [data-fx="division"], [data-fx="liga"]) .medal-art { animation: m-pop .8s cubic-bezier(.25, .9, .3, 1) var(--t0) both; }
+.medal:is([data-fx="up"], [data-fx="division"], [data-fx="liga"]) .medal-art .m-wing { animation: m-wing .8s cubic-bezier(.2, .8, .2, 1) calc(var(--t0) + .12s) both; }
+.medal:is([data-fx="up"], [data-fx="division"], [data-fx="liga"]) .medal-art .m-crown { animation: m-crown .6s cubic-bezier(.2, .9, .3, 1) calc(var(--t0) + .3s) both; }
+.medal:is([data-fx="up"], [data-fx="division"], [data-fx="liga"]) .medal-art .m-core { animation: m-core .7s ease-out calc(var(--t0) + .15s) both; }
+.medal:is([data-fx="up"], [data-fx="division"], [data-fx="liga"]) .medal-art .m-shine { animation: m-shine-once 1s ease-in-out calc(var(--t0) + .6s) both; }
+.medal:is([data-fx="up"], [data-fx="division"], [data-fx="liga"]) .medal-aura { animation: m-fade .8s ease-out var(--t0) both; }
+.medal[data-fx="up"] .medal-flash { animation: m-flash .55s ease-out .05s both; --peak: .55; }
+.medal:is([data-fx="division"], [data-fx="liga"]) .medal-flash { animation: m-flash .7s ease-out calc(var(--t0) - .05s) both; --peak: .9; }
+.medal:is([data-fx="division"], [data-fx="liga"]) .medal-wave { animation: m-wave 1s cubic-bezier(.15, .7, .3, 1) calc(var(--t0) + .05s) forwards; }
+.medal:is([data-fx="division"], [data-fx="liga"]) .medal-wave.w2 { animation-delay: calc(var(--t0) + .25s); }
+/* Anillos girando desde Diamante. */
+.medal:is([data-tier="5"], [data-tier="6"]):not([data-fx="down"], [data-fx="static"]) .medal-art .m-ring { animation: m-spin 16s linear infinite; }
+.medal:is([data-tier="5"], [data-tier="6"]):not([data-fx="down"], [data-fx="static"]) .medal-art .m-ring + .m-ring { animation-direction: reverse; }
+
+/* Sube de liga: la vieja tiembla, se agrieta y se rompe; luego aparece la nueva. */
+.medal[data-fx="liga"] .medal-old { animation: m-old .5s linear both; }
+.medal[data-fx="liga"] .medal-old > .crest { animation: m-shake .5s linear both; }
+.medal[data-fx="liga"] .medal-cracks { animation: m-cracks .5s linear both; }
+.medal[data-fx="liga"] .medal-frag { animation: m-shatter .6s cubic-bezier(.2, .7, .35, 1) .5s forwards; }
+
+/* Pierde: baja un poco y se apaga. Sin destello ni partículas. */
+.medal[data-fx="down"] .medal-art { transform: translateY(7px) scale(.94); filter: saturate(.4) brightness(.72); animation: m-down 1s ease-out .15s both; }
+
+/* Empate y detalle: entrada simple. */
+.medal:is([data-fx="flat"], [data-fx="static"]) .medal-art { animation: m-enter .55s ease-out both; }
+
+/* El rango, la línea y la barra esperan a la medalla nueva. */
+.lg-result:is([data-fx="up"], [data-fx="division"], [data-fx="liga"]) :is(.lg-rank.big, .lg-line, .lg-bar.big, .lg-bar.big + .small) {
+  animation: m-text .5s ease-out var(--wait, 0s) both;
+}
+
+@keyframes m-pop { 0% { opacity: 0; transform: scale(.55); } 55% { opacity: 1; transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes m-wing { from { opacity: 0; transform: scaleX(.2) rotate(-10deg); } }
+@keyframes m-crown { from { opacity: 0; transform: translateY(-18px) scale(.8); } }
+@keyframes m-core { from { opacity: .2; transform: scale(.5); } }
+@keyframes m-shine-once { from { transform: translateX(0); } to { transform: translateX(260px); } }
+@keyframes m-fade { from { opacity: 0; } }
+@keyframes m-flash { 0% { opacity: 0; transform: scale(.4); } 35% { opacity: var(--peak, .8); } 100% { opacity: 0; transform: scale(1.5); } }
+@keyframes m-wave { from { opacity: .85; transform: scale(.3); } to { opacity: 0; transform: scale(1.2); } }
+@keyframes m-spin { to { transform: rotate(360deg); } }
+@keyframes m-old { 0%, 96% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes m-shake {
+  0% { transform: translate(0, 0) rotate(0); } 12% { transform: translate(-2px, 1px) rotate(-1deg); }
+  25% { transform: translate(3px, -1px) rotate(1.2deg); } 37% { transform: translate(-3px, 2px) rotate(-1.4deg); }
+  50% { transform: translate(3px, 1px) rotate(1.4deg); } 62% { transform: translate(-4px, -1px) rotate(-1.6deg); }
+  75% { transform: translate(4px, 2px) rotate(1.8deg); } 88% { transform: translate(-3px, -2px) rotate(-1.2deg); }
+  100% { transform: translate(0, 0) rotate(0); }
+}
+@keyframes m-cracks { 0%, 40% { opacity: 0; } 62%, 100% { opacity: 1; } }
+@keyframes m-shatter {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(.9); }
+}
+@keyframes m-down { from { transform: none; filter: none; } }
+@keyframes m-enter { from { opacity: 0; transform: scale(.92); } }
+@keyframes m-text { from { opacity: 0; transform: translateY(6px); } }

@@ -13,7 +13,7 @@ import {
 } from './event-log.js';
 import { flushOutbox } from './sync.js';
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.3.0';
 export const EXPORT_SCHEMA = 1;
 
 export function canonicalMeasurementType(type) {

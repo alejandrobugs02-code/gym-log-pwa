@@ -20,6 +20,9 @@ import {
 import {
   beep, cancelRestPush, enablePush, keepScreenOn, pushPermission, scheduleRestPush, unlockAudio,
 } from './rest-alert.js';
+import { playLeague, stakes } from './liga.js';
+import { leagueCard, leagueDetail, pointsChip, resultView, stakesCard } from './liga-view.js';
+import { playMedal } from './medalla.js';
 import { healViewport, installViewportFix } from './viewport-fix.js';
 
 const store = createStore();
@@ -150,6 +153,80 @@ function lastCreated(sets) {
   return sets.length ? sets.reduce((a, b) => (String(b.createdAt) >= String(a.createdAt) ? b : a)) : null;
 }
 
+// --- liga -------------------------------------------------------------------
+
+let leagueCache = null;
+store.subscribe(() => { leagueCache = null; });
+
+/** Se recalcula desde las series al cambiar los datos o el día: corregir una serie corrige los puntos. */
+function league() {
+  const today = M.localDate();
+  if (leagueCache?.today !== today) {
+    const { sessions, sets } = store.state;
+    leagueCache = {
+      today,
+      result: playLeague({
+        today,
+        sessions: sessions.map((s) => ({
+          id: s.id, date: s.date, dayId: s.dayId, release: s.routineVersion, startedAt: s.startedAt, status: s.status,
+        })),
+        sets: sets.filter((s) => !s.isWarmup && s.kind !== 'tiempo').map((s) => {
+          const info = exerciseInfo(s.exerciseId, s.exerciseName);
+          return {
+            sessionId: s.sessionId, exerciseId: info.id, name: info.name, kg: s.weightKg, weight: s.weight, unit: s.unit,
+            reps: s.reps, rir: s.rir ?? null, loadMode: s.loadMode, defaultMode: info.load, index: s.setIndex,
+          };
+        }),
+        weights: store.measurementsOfType('weight').map((m) => ({ date: m.date, kg: m.value })),
+      }),
+    };
+  }
+  return leagueCache.result;
+}
+
+function stakesOf(day) {
+  return stakes(league(), day.plan.map((p) => {
+    const info = exerciseInfo(p.exerciseId);
+    return { id: info.id, name: info.name, repMin: p.repMin, repMax: p.repMax, step: info.stepKg };
+  }), day.id);
+}
+
+const gameOf = (sessionId) => league().games.find((g) => g.id === sessionId) || null;
+const leagueEl = document.getElementById('league');
+
+// Partículas de la medalla en curso; se detienen al cerrar, al tocar o al abrir otra pantalla.
+let stopMedal = null;
+function clearMedal() {
+  stopMedal?.();
+  stopMedal = null;
+}
+
+// Tocar el resultado (fuera de los botones) termina todo al instante.
+function skipMedal() {
+  clearMedal();
+  for (const a of leagueEl.getAnimations({ subtree: true })) {
+    if (a.effect?.getComputedTiming().iterations !== Infinity) a.finish();
+  }
+}
+leagueEl.addEventListener('click', (ev) => { if (!ev.target.closest('button')) skipMedal(); });
+
+function openLeague(html) {
+  clearMedal();
+  document.getElementById('leagueBody').innerHTML = html;
+  leagueEl.classList.remove('hidden');
+  leagueEl.scrollTop = 0;
+  stopMedal = playMedal(leagueEl);
+  // Dos cuadros: el primero pinta la barra donde estaba; el segundo la mueve.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    for (const bar of leagueEl.querySelectorAll('[data-to]')) bar.style.width = `${bar.dataset.to}%`;
+  }));
+}
+
+function showResult(sessionId) {
+  const game = gameOf(sessionId);
+  if (game) openLeague(resultView(game, league()));
+}
+
 // --- pestaña ENTRENAR -------------------------------------------------------
 
 function renderHoy() {
@@ -177,8 +254,10 @@ function renderIdle() {
   }).join('');
 
   return `
+    ${leagueCard(league())}
     <h1>${esc(day.label)}</h1>
     <p class="sub">${esc(day.name)} · ${day.plan.length} ejercicios${last ? `<br>Última sesión ${relDay(last.date)}: ${esc(last.dayLabel)}` : ''}</p>
+    ${stakesCard(stakesOf(day))}
     <button class="btn-primary btn-big" data-action="start-session" data-day="${dayId}" type="button">
       Empezar ${esc(day.label)}
     </button>
@@ -506,7 +585,7 @@ function sessionCard(s) {
   const n = store.setsOfSession(s.id).length;
   return `
     <div class="card tappable" data-action="view-session" data-id="${esc(s.id)}">
-      <div class="ex-name">${esc(s.dayLabel)} · ${esc(s.dayName)}</div>
+      <div class="ex-name row">${esc(s.dayLabel)} · ${esc(s.dayName)}<span class="right">${pointsChip(gameOf(s.id))}</span></div>
       <div class="ex-presc">${relDay(s.date)} · ${n} ${n === 1 ? 'serie' : 'series'}${s.status === 'open' ? ' · en curso' : ''}</div>
     </div>`;
 }
@@ -552,6 +631,7 @@ function renderSessionDetail(id) {
     <button class="btn-ghost" data-action="close-session-detail" type="button" style="margin-bottom:12px">‹ Registros</button>
     <h1>${esc(s.dayLabel)} · ${esc(s.dayName)}</h1>
     <p class="sub">${fmtDateShort(s.date)} · ${relDay(s.date)}</p>
+    ${gameOf(s.id) ? `<button class="btn-ghost lg-open" data-action="open-result" data-id="${esc(s.id)}" type="button">Ver puntos de la sesión ${pointsChip(gameOf(s.id))}</button>` : ''}
     ${blocks || '<div class="empty">Sesión sin series.</div>'}
     ${s.status !== 'open' && !store.activeSession() ? `<button class="btn-ghost" data-action="reopen-session" data-id="${esc(s.id)}" type="button" style="width:100%">Reabrir para agregar series</button>` : ''}
   `;
@@ -1040,14 +1120,19 @@ document.addEventListener('click', async (ev) => {
         toast('Sesión vacía descartada');
       } else {
         await store.finishSession();
-        toast(`Sesión guardada · ${n} series`);
       }
       ui.openExercise = null;
       ui.draft = null;
+      ui.pickDay = null;
       stopRest();
       render();
+      if (n) showResult(session.id);
       break;
     }
+
+    case 'open-result': showResult(el.dataset.id); break;
+    case 'open-league': openLeague(leagueDetail(league())); break;
+    case 'close-league': clearMedal(); leagueEl.classList.add('hidden'); break;
 
     case 'discard-session':
       await store.discardSession(store.activeSession().id);

@@ -8,7 +8,7 @@
 // arranque en vez de servir el viejo desde disco. En desarrollo (`npm run
 // serve`) queda `gym-dev`, que es correcto porque solo hay una versión.
 
-const CACHE = 'gym-1768e221093e';
+const CACHE = 'gym-e9f6456e7faf';
 const SHELL = [
   './',
   './index.html',
@@ -26,6 +26,10 @@ const SHELL = [
   './src/sync.js',
   './src/rescue.js',
   './src/rest-alert.js',
+  './src/baremos.js',
+  './src/liga.js',
+  './src/liga-view.js',
+  './src/medalla.js',
   './src/viewport-fix.js',
   './icons/icon-180.png',
   './icons/icon-192.png',
