@@ -71,6 +71,7 @@ const LIFT_NOTE = {
   igual: 'Igual que la vez anterior',
   'peso-nuevo': 'Peso que nunca habías hecho',
   'mas-peso': 'Subiste de peso: no resta',
+  esquema: 'Cambió el reparto de series: puntúa desde la próxima vez',
   'otra-medida': 'Otra máquina u otra forma de anotar el peso: no cuenta',
   'sin-dato': 'Sin peso anotado: no cuenta',
 };

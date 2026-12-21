@@ -3,8 +3,8 @@
 // Para cambiar la rutina: edita el YAML en Brain y vuelve a compilar.
 
 export const CATALOG = {
-  "releaseId": "rutina-6d-v4.1",
-  "routineVersion": "rutina-6d-v4.1",
+  "releaseId": "rutina-6d-v4.2",
+  "routineVersion": "rutina-6d-v4.2",
   "sequence": [
     "d1",
     "d2",
@@ -30,7 +30,9 @@ export const CATALOG = {
           "restSec": 120,
           "kind": "peso",
           "durationUnit": null,
-          "notes": ""
+          "notes": "",
+          "topRepMin": 6,
+          "topRepMax": 8
         },
         {
           "exerciseId": "remo-pecho-apoyado",
@@ -115,13 +117,15 @@ export const CATALOG = {
           "exerciseId": "press-inclinado-mancuernas",
           "order": 1,
           "sets": 4,
-          "repMin": 6,
+          "repMin": 8,
           "repMax": 10,
           "rir": 1,
           "restSec": 150,
           "kind": "peso",
           "durationUnit": null,
-          "notes": ""
+          "notes": "",
+          "topRepMin": 6,
+          "topRepMax": 8
         },
         {
           "exerciseId": "press-militar",
@@ -194,13 +198,15 @@ export const CATALOG = {
           "exerciseId": "sentadilla-profunda-smith",
           "order": 1,
           "sets": 3,
-          "repMin": 6,
-          "repMax": 8,
+          "repMin": 8,
+          "repMax": 10,
           "rir": 1,
           "restSec": 180,
           "kind": "peso",
           "durationUnit": null,
-          "notes": ""
+          "notes": "",
+          "topRepMin": 6,
+          "topRepMax": 8
         },
         {
           "exerciseId": "extension-cuadriceps-reclinado",
@@ -291,7 +297,9 @@ export const CATALOG = {
           "restSec": 120,
           "kind": "peso",
           "durationUnit": null,
-          "notes": ""
+          "notes": "",
+          "topRepMin": 6,
+          "topRepMax": 8
         },
         {
           "exerciseId": "jalon-pecho-neutro",

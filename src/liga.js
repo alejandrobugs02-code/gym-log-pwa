@@ -227,7 +227,7 @@ function blockOf(sets, session) {
       unit: s.unit || 'kg',
     };
   });
-  return { date: session.date, dayId: session.dayId, rows };
+  return { date: session.date, dayId: session.dayId, rows, top: sets.some((s) => s.top) };
 }
 
 const bestRow = (block, bw) => block.rows.reduce((a, b) => (setStrength(b, bw) > setStrength(a, bw) ? b : a));
@@ -237,6 +237,8 @@ export function compareBlocks(now, before, bw, topLoad = Infinity) {
   if (!before) return { percent: 0, kind: 'nuevo' };
   const [a, b] = [now.rows[0].mode, before.rows[0].mode];
   if (a && b && a !== b) return { percent: 0, kind: 'otra-medida' };
+  // Series iguales contra principal y bajadas: el reparto cambió, no la fuerza.
+  if (Boolean(now.top) !== Boolean(before.top)) return { percent: 0, kind: 'esquema' };
   const k = Math.min(3, now.rows.length, before.rows.length);
   const top = (block) => mean(block.rows.map((r) => setStrength(r, bw)).sort((x, y) => y - x).slice(0, k));
   const [n, p] = [top(now), top(before)];
@@ -306,7 +308,8 @@ function createMemory() {
  * Recorre todas las sesiones y devuelve la liga.
  *
  * sessions: { id, date, dayId, release, startedAt, status }
- * sets:     { sessionId, exerciseId, name, kg, weight, unit, reps, rir, loadMode, defaultMode, index, machine }
+ * sets:     { sessionId, exerciseId, name, kg, weight, unit, reps, rir, loadMode, defaultMode, index, machine, top }
+ *           top: esa sesión pedía serie principal y bajadas en ese puesto
  * weights:  { date, kg }
  */
 export function playLeague({ sessions, sets, weights, today }) {
@@ -429,10 +432,12 @@ function shiftDate(iso, days) {
  * Lo que está en juego un día: puntos si haces una repetición más en todo y si haces
  * una menos, y el reto: el ejercicio del área más floja de los que cuentan para el rango.
  *
- * plan: [{ id, name, repMin, repMax, step }]
+ * plan: [{ id, name, repMin, repMax, step, top }]
  */
 export function stakes(league, plan, dayId) {
-  const known = plan.map((p) => ({ ...p, before: league.memory.before(league.memory.keyFor(p.id), dayId) })).filter((p) => p.before);
+  const known = plan.map((p) => ({ ...p, before: league.memory.before(league.memory.keyFor(p.id), dayId) }))
+    // Al estrenar la serie principal no hay contra qué comparar todavía.
+    .filter((p) => p.before && Boolean(p.top) === Boolean(p.before.top));
   if (league.points === null || !known.length) return null;
   const shifted = (p, by) => ({
     ...p.before,
@@ -449,7 +454,8 @@ export function stakes(league, plan, dayId) {
 
   const areaScore = (id) => (ANCHORS[id] ? league.areas[ANCHORS[id][0]].score ?? 0 : 101);
   const pick = known.reduce((a, b) => (areaScore(b.id) < areaScore(a.id) ? b : a));
-  const best = bestRow(pick.before, league.bw);
+  // Con serie principal el reto es esa serie, aunque una bajada larga estime más fuerza.
+  const best = pick.top ? pick.before.rows.reduce((a, b) => (b.load > a.load ? b : a)) : bestRow(pick.before, league.bw);
   // Con el tope de reps toca subir de peso, pero solo si cabe en el rango superar lo de la vez anterior.
   let { reps } = best;
   let weight = best.shown;

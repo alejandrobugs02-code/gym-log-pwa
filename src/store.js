@@ -13,7 +13,7 @@ import {
 } from './event-log.js';
 import { flushOutbox } from './sync.js';
 
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.5.0';
 export const EXPORT_SCHEMA = 1;
 
 export function canonicalMeasurementType(type) {
@@ -40,6 +40,7 @@ function cleanSession(raw) {
   const planSnapshot = (Array.isArray(raw.planSnapshot) ? raw.planSnapshot : []).map((p) => ({
     ...p,
     ...Object.fromEntries(['sets', 'repMin', 'repMax', 'rir', 'restSec'].map((k) => [k, numberOrNull(p[k])])),
+    ...(p.topRepMax ? { topRepMin: numberOrNull(p.topRepMin), topRepMax: numberOrNull(p.topRepMax) } : {}),
     ...(p.durationUnit ? { durationUnit: String(p.durationUnit).replace(/\W/g, '') } : {}),
   }));
   return { ...raw, planSnapshot };

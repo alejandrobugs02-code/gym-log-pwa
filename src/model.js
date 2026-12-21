@@ -279,6 +279,81 @@ export function suggestNext(prescription, previousSets, exercise) {
   };
 }
 
+// --- serie principal y bajadas ---------------------------------------------
+//
+// En un puesto con `topRepMax`, la primera serie es la principal (pesada) y las demás son bajadas:
+// menos peso y el rango normal del puesto. El papel sale del orden, así que las series se guardan igual.
+
+export const BACKOFF = { drop: 0.12, min: 0.08, max: 0.16 };
+
+export const hasTopSet = (p) => Number(p?.topRepMax) > 0;
+
+/** La principal de una sesión: la más pesada y, a igual peso, la de más repeticiones. */
+export function topSetOf(sets) {
+  return sets.reduce((a, b) => (!a || b.weightKg > a.weightKg || (b.weightKg === a.weightKg && b.reps > a.reps) ? b : a), null);
+}
+
+const stepOf = (exercise, unit) => (unit === 'lb' ? exercise?.stepLb || 5 : exercise?.stepKg || 2.5);
+
+/** Peso de la próxima principal. next_load() en musculos.py aplica la misma regla en el panel. */
+export function suggestTop(prescription, previousSets, exercise) {
+  const { topRepMin: repMin, topRepMax: repMax } = prescription;
+  const target = prescription.rir ?? 1;
+  const top = topSetOf(previousSets || []);
+  if (!top) return { weight: null, reps: repMin, unit: exercise?.unit || 'kg', reason: 'primera-vez' };
+  const step = stepOf(exercise, top.unit);
+  const rir = top.rir ?? target;
+  // Llegó al tope con la reserva prevista: 8 con una en reserva o 9 al fallo son lo mismo.
+  if (top.reps >= repMax && top.reps + rir >= repMax + target) {
+    return { weight: round(top.weight + step, 2), reps: repMin, unit: top.unit, reason: 'subir-peso' };
+  }
+  if (top.reps < repMin && (top.rir ?? 0) <= 0) {
+    return { weight: Math.max(0, round(top.weight - step, 2)), reps: repMin, unit: top.unit, reason: 'bajar-peso' };
+  }
+  return { weight: top.weight, reps: Math.min(repMax, top.reps + 1), unit: top.unit, reason: 'sumar-rep' };
+}
+
+/**
+ * Peso de la bajada: un 12 % menos que la principal. Prefiere un peso que ya usó en ese equipo
+ * (la placa existe) y, si no hay ninguno cerca, baja incrementos enteros.
+ */
+export function backoffWeight(top, exercise, usedSets = []) {
+  if (!(top.weight > 0)) return top.weight;
+  const drop = (weight) => 1 - weight / top.weight;
+  const used = usedSets
+    .filter((s) => s.unit === top.unit && drop(s.weight) >= BACKOFF.min && drop(s.weight) <= BACKOFF.max)
+    .map((s) => s.weight)
+    .sort((a, b) => Math.abs(drop(a) - BACKOFF.drop) - Math.abs(drop(b) - BACKOFF.drop) || a - b);
+  if (used.length) return used[0];
+  const step = stepOf(exercise, top.unit);
+  return Math.max(0, round(top.weight - Math.max(1, Math.round((top.weight * BACKOFF.drop) / step)) * step, 2));
+}
+
+/**
+ * Siguiente bajada. La primera sale de la principal de hoy; después, más de repMax repeticiones
+ * sube un incremento (sin alcanzar la principal) y menos de repMin baja uno.
+ */
+export function suggestBackoff(prescription, todaySets, exercise, usedSets = []) {
+  const { repMin, repMax } = prescription;
+  const ordered = [...todaySets].sort((a, b) => a.setIndex - b.setIndex);
+  const top = topSetOf(ordered);
+  const last = ordered[ordered.length - 1];
+  const middle = Math.round((repMin + repMax) / 2);
+  const rir = prescription.rir ?? null;
+  if (ordered.length === 1) {
+    return { weight: backoffWeight(top, exercise, usedSets), reps: middle, unit: top.unit, rir };
+  }
+  const step = stepOf(exercise, last.unit);
+  const heavier = round(last.weight + step, 2);
+  if (last.reps > repMax && toKg(heavier, last.unit) < top.weightKg) {
+    return { weight: heavier, reps: middle, unit: last.unit, rir };
+  }
+  if (last.reps < repMin && last.weight > step) {
+    return { weight: round(last.weight - step, 2), reps: middle, unit: last.unit, rir };
+  }
+  return { weight: last.weight, reps: last.reps, unit: last.unit, rir: last.rir };
+}
+
 /**
  * Récords que bate `set` frente a las series anteriores del mismo ejercicio.
  * La primera vez que se hace un ejercicio no hay récord: no hay contra qué.
@@ -297,7 +372,8 @@ export function personalRecords(previous, set) {
   const topE1rm = Math.max(...prev.map((s) => s.e1rm || 0));
   if ((set.e1rm || 0) > topE1rm + 0.05) out.push({ type: '1rm', value: set.e1rm, before: topE1rm });
   const sameOrHeavier = prev.filter((s) => s.weightKg >= set.weightKg);
-  if (sameOrHeavier.length) {
+  // «Más reps con ese peso» exige haberlo usado: la primera bajada con 28 kg no bate a la principal de 32.
+  if (sameOrHeavier.some((s) => Math.abs(s.weightKg - set.weightKg) < 0.05)) {
     const topReps = Math.max(...sameOrHeavier.map((s) => s.reps || 0));
     if (set.reps > topReps) out.push({ type: 'reps', value: set.reps, before: topReps });
   }

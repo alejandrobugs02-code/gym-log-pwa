@@ -124,6 +124,7 @@ export function prescriptionLine(item) {
   }
   const reps = item.repMin === item.repMax ? `${item.repMin}` : `${item.repMin}-${item.repMax}`;
   const rir = item.rir === null || item.rir === undefined ? '' : ` · RIR ${item.rir}`;
+  if (item.topRepMax && item.sets > 1) return `1×${item.topRepMin}-${item.topRepMax} + ${item.sets - 1}×${reps}${rir}`;
   return `${item.sets}×${reps}${rir}`;
 }
 

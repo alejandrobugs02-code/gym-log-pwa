@@ -150,6 +150,14 @@ function previousSets(exerciseId, currentSessionId, machine) {
   return M.lastSessionSets(past, exerciseId, machine);
 }
 
+/** Referencia de la principal: la última vez en ese mismo día de rutina; si no hay, la última en cualquiera. */
+function previousTopSets(exerciseId, session, machine) {
+  const sameDay = new Set(store.state.sessions.filter((s) => s.dayId === session.dayId && s.id !== session.id).map((s) => s.id));
+  const past = store.state.sets.filter((s) => sameDay.has(s.sessionId));
+  const sets = M.lastSessionSets(past, exerciseId, machine);
+  return sets.length ? sets : previousSets(exerciseId, session.id, machine);
+}
+
 /** Máquina de hoy en ese ejercicio: la respondida; si no, la de la última vez. */
 function machineOf(session, exerciseId) {
   const answer = session.machines?.[exerciseId];
@@ -201,6 +209,8 @@ function league() {
   const today = M.localDate();
   if (leagueCache?.today !== today) {
     const { sessions, sets } = store.state;
+    const topSlots = new Set(sessions.flatMap((s) => (s.planSnapshot || [])
+      .filter(M.hasTopSet).map((p) => `${s.id}|${p.exerciseId}`)));
     leagueCache = {
       today,
       result: playLeague({
@@ -213,7 +223,7 @@ function league() {
           return {
             sessionId: s.sessionId, exerciseId: info.id, name: info.name, kg: s.weightKg, weight: s.weight, unit: s.unit,
             reps: s.reps, rir: s.rir ?? null, loadMode: s.loadMode, defaultMode: info.load, index: s.setIndex,
-            machine: s.machine,
+            machine: s.machine, top: topSlots.has(`${s.sessionId}|${M.slotOf(s)}`),
           };
         }),
         weights: store.measurementsOfType('weight').map((m) => ({ date: m.date, kg: m.value })),
@@ -226,7 +236,10 @@ function league() {
 function stakesOf(day) {
   return stakes(league(), day.plan.map((p) => {
     const info = exerciseInfo(p.exerciseId);
-    return { id: info.id, name: info.name, repMin: p.repMin, repMax: p.repMax, step: info.stepKg };
+    return {
+      id: info.id, name: info.name, step: info.stepKg, top: M.hasTopSet(p),
+      repMin: p.topRepMin ?? p.repMin, repMax: p.topRepMax ?? p.repMax,
+    };
   }), day.id);
 }
 
@@ -364,9 +377,9 @@ function exerciseCard(session, p, latest) {
     const editing = mine.find((s) => s.id === ui.draft?.setId);
     const showForm = editing || !complete || ui.extraSet === slotId;
     const formEx = editing ? exerciseInfo(editing.exerciseId, editing.exerciseName) : ex;
-    body = lastLine(formEx, session.id, editing ? editing.machine : machineOf(session, ex.id))
+    body = lastLine(formEx, session, editing ? editing.machine : machineOf(session, ex.id), M.hasTopSet(p))
       + machineBox(session, ex, mine)
-      + (showForm ? setForm(draftFor(session, p, ex, mine), formEx, p) : '')
+      + (showForm ? setForm(draftFor(session, p, ex, mine), formEx, p, mine) : '')
       // La más reciente arriba: «Deshacer» queda pegado al botón y el descanso no lo tapa.
       + setList([...mine].reverse(), { undo, activeId: ex.id, asking: Boolean(machineQuestion(session, ex, mine)?.known) })
       + (showForm ? '' : `<button class="btn-dashed" data-action="extra-set" data-ex="${esc(slotId)}" type="button">+ Otra serie</button>`);
@@ -374,8 +387,9 @@ function exerciseCard(session, p, latest) {
   return `<section class="card ${complete ? 'done' : ''} ${isOpen ? 'open' : ''}" data-card="${esc(slotId)}">${head}${body}</section>`;
 }
 
-function lastLine(ex, sessionId, machine = null) {
-  const prev = previousSets(ex.id, sessionId, machine || null);
+function lastLine(ex, session, machine, top) {
+  // Con serie principal enseña la misma sesión de la que sale el peso propuesto.
+  const prev = top ? previousTopSets(ex.id, session, machine || null) : previousSets(ex.id, session.id, machine || null);
   const note = isFree(ex.id) ? '<div class="small muted">Escrito por ti · la IA lo identifica después</div>' : '';
   if (!prev.length) {
     return `<div class="ex-last muted"><span class="tag">Última vez</span>Primera vez ${machine ? 'en esta máquina' : 'con este ejercicio'}${note}</div>`;
@@ -394,9 +408,17 @@ function draftFor(session, p, ex, mine) {
 /** Valores iniciales: repetir lo de esta sesión o sugerir según la vez pasada. */
 function buildDraft(session, p, ex, mine) {
   const base = { slotId: p.exerciseId, exerciseId: ex.id, setId: null, load: ex.load };
-  const last = lastCreated(mine.filter((s) => s.exerciseId === ex.id));
+  const own = mine.filter((s) => s.exerciseId === ex.id);
+  const last = lastCreated(own);
+  const machine = machineOf(session, ex.id);
+  if (last && M.hasTopSet(p)) {
+    const used = store.state.sets.filter((s) => s.exerciseId === ex.id && (s.machine || null) === machine);
+    return { ...base, ...M.suggestBackoff(p, own, ex, used) };
+  }
   if (last) return { ...base, weight: last.weight, reps: last.reps, rir: last.rir, unit: last.unit };
-  const sug = M.suggestNext(p, previousSets(ex.id, session.id, machineOf(session, ex.id)), ex);
+  const sug = M.hasTopSet(p)
+    ? M.suggestTop(p, previousTopSets(ex.id, session, machine), ex)
+    : M.suggestNext(p, previousSets(ex.id, session.id, machine), ex);
   return {
     ...base,
     weight: sug.weight ?? (ex.load === 'lastre' ? 0 : null),
@@ -436,7 +458,18 @@ function saveLabel(d, isTime) {
     ? `${verb} ${reps} reps` : `${verb} ${fmtNum(weight)} ${d.unit} × ${reps}`;
 }
 
-function setForm(d, ex, p) {
+/** Qué serie toca en un puesto con serie principal, y cuánto baja el peso. */
+function roleLine(d, p, mine) {
+  if (d.setId || !M.hasTopSet(p)) return '';
+  const own = mine.filter((s) => s.exerciseId === d.exerciseId);
+  if (!own.length) return `<div class="role"><b>Serie principal</b><span>${p.topRepMin} a ${p.topRepMax} reps</span></div>`;
+  const top = M.topSetOf(own);
+  const kg = M.toKg(numberOf(d.weight) || 0, d.unit);
+  const drop = top.weightKg > 0 ? Math.round(100 * (1 - kg / top.weightKg)) : 0;
+  return `<div class="role"><b>Bajada</b><span>${p.repMin} a ${p.repMax} reps${drop > 0 ? ` · ${drop} % menos que la principal` : ''}</span></div>`;
+}
+
+function setForm(d, ex, p, mine = []) {
   const isTime = p.kind === 'tiempo';
   const step = d.unit === 'lb' ? ex.stepLb : ex.stepKg;
   const stepper = (field, id, label, delta, mode, value) => `
@@ -465,6 +498,7 @@ function setForm(d, ex, p) {
 
   return `
     <div class="logger">
+      ${roleLine(d, p, mine)}
       ${loadChips}
       <div class="field-pair">
         ${isTime ? '' : stepper('weight', 'f-weight', loadLabel(d.load, d.unit), step, 'decimal', d.weight)}
@@ -1384,6 +1418,11 @@ document.addEventListener('input', (ev) => {
     readDraftFromInputs();
     document.getElementById('saveSet').textContent = saveLabel(ui.draft, draftKind() === 'tiempo');
   }
+});
+
+// Al tocar un número se selecciona entero: se escribe el nuevo sin borrar el anterior.
+document.addEventListener('focusin', (ev) => {
+  if (ev.target.id === 'f-weight' || ev.target.id === 'f-reps') ev.target.setSelectionRange(0, ev.target.value.length);
 });
 
 // Enter en un campo numérico guarda la serie: registrar sin soltar el teléfono.
