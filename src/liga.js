@@ -133,6 +133,9 @@ export function decay(gap) {
   return 5 * clamp(gap - 14, 0, 7) + 10 * clamp(gap - 21, 0, 9);
 }
 
+/** Cada máquina de un ejercicio lleva su propio historial. */
+const keyOf = (set) => (set.machine ? `${set.exerciseId}@${set.machine}` : set.exerciseId);
+
 const modeOf = (set, session) => set.loadMode || LEGACY[session.release]?.[set.exerciseId] || null;
 
 /** Mejor serie válida por ejercicio, día de rutina y fecha. */
@@ -148,8 +151,8 @@ function collectSamples(sessions, setsBySession) {
       if (anchor[3] === 'mancuerna' && mode === 'total') kg /= 2;
       else if (mode !== anchor[3] && !(mode === null && anchor[3] === 'pila')) continue;
       const strength = estimatedMax(kg, s.reps);
-      const key = `${s.exerciseId}|${session.dayId}`;
-      if (!samples.has(key)) samples.set(key, { slug: s.exerciseId, series: [] });
+      const key = `${keyOf(s)}|${session.dayId}`;
+      if (!samples.has(key)) samples.set(key, { slug: s.exerciseId, machine: s.machine || null, series: [] });
       const { series } = samples.get(key);
       const last = series[series.length - 1];
       if (last?.date !== session.date) series.push({ date: session.date, strength });
@@ -162,12 +165,13 @@ function collectSamples(sessions, setsBySession) {
 /** Índice de cada una de las seis áreas en una fecha; null si falta información. */
 function areasAt(samples, date, bw) {
   const selected = new Map();
-  for (const { slug, series } of samples) {
+  for (const { slug, machine, series } of samples) {
     const window = series.filter((s) => {
       const age = daysBetween(s.date, date);
       return age >= 0 && age < WINDOW;
     }).slice(-3);
-    if (!window.length) continue;
+    // Una máquina nueva vista una sola vez todavía no reemplaza a la de referencia.
+    if (!window.length || (machine && window.length < 2)) continue;
     const [area, group, ref] = ANCHORS[slug];
     const key = area === 4 ? group : slug;
     const newest = window[window.length - 1].date;
@@ -277,19 +281,23 @@ function share(percents, { delta, scale }) {
 /** Historial por ejercicio: primero la vez anterior del mismo día de rutina. */
 function createMemory() {
   const byExercise = new Map();
+  const latest = new Map();
   return {
+    /** Historial de la última máquina usada en ese ejercicio. */
+    keyFor: (exerciseId) => latest.get(exerciseId) || exerciseId,
     before(id, dayId) {
       const list = byExercise.get(id)?.blocks || [];
       return list.findLast((b) => b.dayId === dayId) || list[list.length - 1] || null;
     },
     top: (id) => byExercise.get(id)?.top ?? Infinity,
-    add(id, block) {
+    add(id, block, exerciseId = id) {
       // Una serie sin peso anotado no borra la referencia buena.
       if (!block.rows.some((r) => setStrength(r) > 0)) return;
       const entry = byExercise.get(id) || { blocks: [], top: 0 };
       entry.blocks.push(block);
       entry.top = Math.max(entry.top, ...block.rows.map((r) => r.load));
       byExercise.set(id, entry);
+      latest.set(exerciseId, id);
     },
   };
 }
@@ -298,7 +306,7 @@ function createMemory() {
  * Recorre todas las sesiones y devuelve la liga.
  *
  * sessions: { id, date, dayId, release, startedAt, status }
- * sets:     { sessionId, exerciseId, name, kg, weight, unit, reps, rir, loadMode, defaultMode, index }
+ * sets:     { sessionId, exerciseId, name, kg, weight, unit, reps, rir, loadMode, defaultMode, index, machine }
  * weights:  { date, kg }
  */
 export function playLeague({ sessions, sets, weights, today }) {
@@ -324,8 +332,9 @@ export function playLeague({ sessions, sets, weights, today }) {
     const { bw } = weightAt(weights, session.date);
     const groups = new Map();
     for (const s of setsBySession.get(session.id)) {
-      if (!groups.has(s.exerciseId)) groups.set(s.exerciseId, []);
-      groups.get(s.exerciseId).push(s);
+      const key = keyOf(s);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(s);
     }
     const lifts = [...groups].map(([id, list]) => {
       const block = blockOf(list, session);
@@ -333,6 +342,8 @@ export function playLeague({ sessions, sets, weights, today }) {
       const result = compareBlocks(block, before, bw, memory.top(id));
       return {
         id,
+        exerciseId: list[0].exerciseId,
+        machine: list[0].machine || null,
         name: list[0].name,
         ...result,
         now: bestRow(block, bw),
@@ -341,7 +352,7 @@ export function playLeague({ sessions, sets, weights, today }) {
       };
     });
     for (const lift of lifts) {
-      memory.add(lift.id, lift.block);
+      memory.add(lift.id, lift.block, lift.exerciseId);
       delete lift.block;
     }
 
@@ -421,7 +432,7 @@ function shiftDate(iso, days) {
  * plan: [{ id, name, repMin, repMax, step }]
  */
 export function stakes(league, plan, dayId) {
-  const known = plan.map((p) => ({ ...p, before: league.memory.before(p.id, dayId) })).filter((p) => p.before);
+  const known = plan.map((p) => ({ ...p, before: league.memory.before(league.memory.keyFor(p.id), dayId) })).filter((p) => p.before);
   if (league.points === null || !known.length) return null;
   const shifted = (p, by) => ({
     ...p.before,

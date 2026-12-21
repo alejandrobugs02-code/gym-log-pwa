@@ -180,6 +180,12 @@ label { display: block; font-size: .82rem; color: var(--muted); margin: 0 0 6px;
 .ex-last b { font-weight: 700; }
 .ex-last .tag { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; display: block; margin-bottom: 1px; }
 
+/* Pregunta de un toque cuando el peso salta mucho. */
+.machine { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.machine > button { min-height: 36px; padding: 0 10px; text-decoration: underline; }
+.machine.ask { display: grid; justify-content: stretch; padding: 11px; border: 1px solid var(--accent); border-radius: 10px; }
+.machine.ask .chip { flex: 1; min-height: 46px; font-weight: 700; }
+
 .dots { display: inline-flex; gap: 4px; margin-left: 8px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
 .dot.on { background: var(--good); }

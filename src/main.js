@@ -40,6 +40,7 @@ const ui = {
   saving: false,
   pickDay: null,        // día elegido en la pantalla de inicio
   openSession: null,
+  askMachine: null,     // ejercicio al que se le vuelve a preguntar la máquina
   restEndsAt: null,
   restTotal: 0,
 };
@@ -144,9 +145,46 @@ function activeExercise(session, p) {
 }
 
 /** Series del ejercicio en la última sesión ANTERIOR a la actual. */
-function previousSets(exerciseId, currentSessionId) {
+function previousSets(exerciseId, currentSessionId, machine) {
   const past = store.state.sets.filter((s) => s.sessionId !== currentSessionId);
-  return M.lastSessionSets(past, exerciseId);
+  return M.lastSessionSets(past, exerciseId, machine);
+}
+
+/** Máquina de hoy en ese ejercicio: la respondida; si no, la de la última vez. */
+function machineOf(session, exerciseId) {
+  const answer = session.machines?.[exerciseId];
+  return answer !== undefined ? answer : previousSets(exerciseId, session.id)[0]?.machine || null;
+}
+
+/** Pregunta pendiente: el peso de hoy saltó frente a la última vez y aún no dijo qué máquina es. */
+function machineQuestion(session, ex, mine) {
+  const own = mine.filter((s) => s.exerciseId === ex.id);
+  if (!own.length) return null;
+  const jump = M.loadJump(ex, previousSets(ex.id, session.id), own);
+  const answered = session.machines?.[ex.id] !== undefined;
+  if (ui.askMachine !== ex.id && (answered || !jump)) return answered ? { answered } : null;
+  const past = store.state.sets.filter((s) => s.sessionId !== session.id);
+  return { jump, known: M.knownMachines(past, ex.id).slice(0, 3) };
+}
+
+function machineBox(session, ex, mine) {
+  const q = machineQuestion(session, ex, mine);
+  if (!q) return '';
+  const button = (machine, text) => `<button class="chip" data-action="set-machine" data-ex="${esc(ex.id)}" data-machine="${esc(machine)}" type="button">${esc(text)}</button>`;
+  if (q.answered) {
+    return `<div class="machine small muted"><span>${machineOf(session, ex.id) ? 'Otra máquina: tiene su propio historial' : 'La misma máquina'}</span>
+      <button data-action="ask-machine" data-ex="${esc(ex.id)}" type="button">Cambiar</button></div>`;
+  }
+  const weight = (s) => `${fmtNum(s.weight)} ${s.unit}`;
+  const one = q.known.length < 2;
+  const today = lastCreated(mine.filter((s) => s.exerciseId === ex.id));
+  return `<div class="machine ask" role="group" aria-label="¿Es la misma máquina?">
+    <b>¿Es la misma máquina?</b>
+    <span class="small muted">${q.known.length ? `La última vez, ${weight(q.known[0].set)}. Hoy, ${weight(today)}.` : ''}</span>
+    <div class="chips">
+      ${q.known.map(({ machine, set }) => button(machine || '', one ? 'La misma' : `La de ${weight(set)}`)).join('')}
+      ${button('nueva', 'Otra')}
+    </div></div>`;
 }
 
 function lastCreated(sets) {
@@ -175,6 +213,7 @@ function league() {
           return {
             sessionId: s.sessionId, exerciseId: info.id, name: info.name, kg: s.weightKg, weight: s.weight, unit: s.unit,
             reps: s.reps, rir: s.rir ?? null, loadMode: s.loadMode, defaultMode: info.load, index: s.setIndex,
+            machine: s.machine,
           };
         }),
         weights: store.measurementsOfType('weight').map((m) => ({ date: m.date, kg: m.value })),
@@ -318,25 +357,28 @@ function exerciseCard(session, p, latest) {
   let body;
   if (!isOpen) {
     body = mine.length
-      ? `<div class="ex-done"><span>${esc(summarizeSets(mine))}</span>${undo ? undoButton(undo) : ''}</div>` : '';
+      ? `<div class="ex-done"><span>${esc(summarizeSets(mine))}</span>${undo ? undoButton(undo) : ''}</div>${
+        // Al saltar al siguiente ejercicio la pregunta sin responder se queda a la vista.
+        machineQuestion(session, ex, mine)?.known ? machineBox(session, ex, mine) : ''}` : '';
   } else {
     const editing = mine.find((s) => s.id === ui.draft?.setId);
     const showForm = editing || !complete || ui.extraSet === slotId;
     const formEx = editing ? exerciseInfo(editing.exerciseId, editing.exerciseName) : ex;
-    body = lastLine(formEx, session.id)
+    body = lastLine(formEx, session.id, editing ? editing.machine : machineOf(session, ex.id))
+      + machineBox(session, ex, mine)
       + (showForm ? setForm(draftFor(session, p, ex, mine), formEx, p) : '')
       // La más reciente arriba: «Deshacer» queda pegado al botón y el descanso no lo tapa.
-      + setList([...mine].reverse(), { undo, activeId: ex.id })
+      + setList([...mine].reverse(), { undo, activeId: ex.id, asking: Boolean(machineQuestion(session, ex, mine)?.known) })
       + (showForm ? '' : `<button class="btn-dashed" data-action="extra-set" data-ex="${esc(slotId)}" type="button">+ Otra serie</button>`);
   }
   return `<section class="card ${complete ? 'done' : ''} ${isOpen ? 'open' : ''}" data-card="${esc(slotId)}">${head}${body}</section>`;
 }
 
-function lastLine(ex, sessionId) {
-  const prev = previousSets(ex.id, sessionId);
+function lastLine(ex, sessionId, machine = null) {
+  const prev = previousSets(ex.id, sessionId, machine || null);
   const note = isFree(ex.id) ? '<div class="small muted">Escrito por ti · la IA lo identifica después</div>' : '';
   if (!prev.length) {
-    return `<div class="ex-last muted"><span class="tag">Última vez</span>Primera vez con este ejercicio${note}</div>`;
+    return `<div class="ex-last muted"><span class="tag">Última vez</span>Primera vez ${machine ? 'en esta máquina' : 'con este ejercicio'}${note}</div>`;
   }
   return `<div class="ex-last"><span class="tag">Última vez · ${relDay(prev[0].date)}</span>${esc(summarizeSets(prev))}${note}</div>`;
 }
@@ -354,7 +396,7 @@ function buildDraft(session, p, ex, mine) {
   const base = { slotId: p.exerciseId, exerciseId: ex.id, setId: null, load: ex.load };
   const last = lastCreated(mine.filter((s) => s.exerciseId === ex.id));
   if (last) return { ...base, weight: last.weight, reps: last.reps, rir: last.rir, unit: last.unit };
-  const sug = M.suggestNext(p, previousSets(ex.id, session.id), ex);
+  const sug = M.suggestNext(p, previousSets(ex.id, session.id, machineOf(session, ex.id)), ex);
   return {
     ...base,
     weight: sug.weight ?? (ex.load === 'lastre' ? 0 : null),
@@ -455,11 +497,11 @@ function undoButton(id) {
 }
 
 /** La última serie se deshace; las demás se corrigen (y se borran desde ahí). */
-function setList(sets, { undo = null, activeId = null } = {}) {
+function setList(sets, { undo = null, activeId = null, asking = false } = {}) {
   if (!sets.length) return '';
   return `<div class="setlist">${sets.map((s) => {
     const other = activeId && s.exerciseId !== activeId ? `<div class="small muted">${esc(s.exerciseName)}</div>` : '';
-    const record = M.personalRecords(setsBefore(s), s).length ? '<span class="pr record">récord</span>' : '';
+    const record = !asking && M.personalRecords(setsBefore(s), s).length ? '<span class="pr record">récord</span>' : '';
     return `
     <div class="setrow ${ui.draft?.setId === s.id ? 'editing' : ''}">
       <span class="idx">${s.setIndex}</span>
@@ -899,13 +941,16 @@ async function saveDraft(d, kind) {
     exerciseId: ex.id,
     exerciseName: ex.name,
     plannedExerciseId: ex.swapped ? p.exerciseId : null,
+    machine: machineOf(session, ex.id),
     setIndex: M.nextSetIndex(store.setsOfSlot(session.id, p.exerciseId)),
     kind,
     durationUnit: p.durationUnit || null,
   });
 
   buzz(18);
-  const records = M.personalRecords(setsBefore(saved), saved);
+  // Con el peso muy distinto y sin saber qué máquina es, todavía no hay récord que celebrar.
+  const asking = Boolean(machineQuestion(session, ex, store.setsOfSlot(session.id, p.exerciseId))?.known);
+  const records = asking ? [] : M.personalRecords(setsBefore(saved), saved);
   if (records.length) {
     buzz([40, 60, 40]);
     toast(`Récord: ${records.map(recordText).join(' · ')}`, 3500);
@@ -996,6 +1041,25 @@ document.addEventListener('click', async (ev) => {
     case 'set-load':
       readDraftFromInputs();
       ui.draft.load = el.dataset.load;
+      render();
+      break;
+
+    case 'set-machine': {
+      const session = store.activeSession();
+      const { ex, machine } = el.dataset;
+      const past = store.state.sets.filter((s) => s.sessionId !== session.id);
+      readDraftFromInputs();
+      ui.askMachine = null;
+      await store.setMachine(session.id, ex, machine === 'nueva' ? M.newMachine(past, ex) : machine || null);
+      buzz(8);
+      toast(machineOf(session, ex) === null ? 'Misma máquina' : 'Otra máquina: historial aparte, sin quitar puntos');
+      render();
+      break;
+    }
+
+    case 'ask-machine':
+      readDraftFromInputs();
+      ui.askMachine = el.dataset.ex;
       render();
       break;
 

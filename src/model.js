@@ -99,6 +99,8 @@ export function normalizeSet(input = {}) {
     plannedExerciseId: input.plannedExerciseId ? String(input.plannedExerciseId) : null,
     // Qué número se anotó (por lado, por mancuerna, total…): ver library.js.
     loadMode: input.loadMode || null,
+    // Máquina distinta de la de siempre para el mismo ejercicio ('maquina-2', …); null si es la de siempre.
+    machine: input.machine ? String(input.machine).slice(0, 40) : null,
     setIndex: Math.max(1, Math.round(clampNum(input.setIndex, 1, 100, 1))),
     kind,
     weight,
@@ -178,9 +180,10 @@ const byDateDesc = (a, b) => (a.date === b.date
   ? String(b.createdAt).localeCompare(String(a.createdAt))
   : String(b.date).localeCompare(String(a.date)));
 
-/** Series del ejercicio en la última sesión en que se entrenó, en orden. */
-export function lastSessionSets(sets, exerciseId) {
-  const mine = sets.filter((s) => s.exerciseId === exerciseId && !s.isWarmup);
+/** Series del ejercicio en la última sesión en que se entrenó, en orden. Con `machine`, solo de esa máquina. */
+export function lastSessionSets(sets, exerciseId, machine) {
+  const mine = sets.filter((s) => s.exerciseId === exerciseId && !s.isWarmup
+    && (machine === undefined || (s.machine || null) === machine));
   if (!mine.length) return [];
   const sorted = [...mine].sort(byDateDesc);
   const lastSessionId = sorted[0].sessionId;
@@ -194,6 +197,38 @@ export function lastSessionSets(sets, exerciseId) {
 export function lastSet(sets, exerciseId) {
   const last = lastSessionSets(sets, exerciseId);
   return last.length ? last[last.length - 1] : null;
+}
+
+// Dos máquinas del mismo ejercicio no pesan igual. Mancuernas, barras y lastre sí pesan igual en todas partes.
+const MACHINE_LOADS = ['pila', 'polea', 'lado'];
+const MACHINE_NAME = /smith|prensa|hack|m[aá]quina/i;
+
+/** ¿El peso saltó tanto que quizá es otra máquina? Más de un 25 % y de dos escalones a la vez. */
+export function loadJump(exercise, previousSets, currentSets) {
+  if (!exercise || !(MACHINE_LOADS.includes(exercise.load) || (exercise.load === 'total' && MACHINE_NAME.test(exercise.name)))) return null;
+  const top = (sets) => Math.max(0, ...sets.filter((s) => s.kind === 'peso').map((s) => s.weightKg || 0));
+  const [before, now] = [top(previousSets), top(currentSets)];
+  if (!before || !now) return null;
+  const ratio = now / before;
+  if ((ratio <= 1.25 && ratio >= 0.8) || Math.abs(now - before) <= 2 * (exercise.stepKg || 2.5)) return null;
+  return { before, now };
+}
+
+/** Máquinas ya usadas en un ejercicio, la más reciente primero, con el peso de su última vez. */
+export function knownMachines(sets, exerciseId) {
+  const mine = sets.filter((s) => s.exerciseId === exerciseId && !s.isWarmup);
+  return [...new Set([...mine].sort(byDateDesc).map((s) => s.machine || null))].map((machine) => {
+    const last = lastSessionSets(mine, exerciseId, machine);
+    return { machine, set: last.reduce((a, b) => (b.weightKg > a.weightKg ? b : a)) };
+  });
+}
+
+/** Nombre de la siguiente máquina nueva: la de siempre es la 1. */
+export function newMachine(sets, exerciseId) {
+  const used = new Set(sets.filter((s) => s.exerciseId === exerciseId).map((s) => s.machine));
+  let n = 2;
+  while (used.has(`maquina-${n}`)) n += 1;
+  return `maquina-${n}`;
 }
 
 /**
@@ -252,7 +287,7 @@ export function suggestNext(prescription, previousSets, exercise) {
 export function personalRecords(previous, set) {
   if (!set || set.isWarmup || set.kind !== 'peso') return [];
   const prev = previous.filter((s) => s.exerciseId === set.exerciseId && s.id !== set.id
-    && !s.isWarmup && s.kind === 'peso'
+    && !s.isWarmup && s.kind === 'peso' && (s.machine || null) === (set.machine || null)
     // 40 por lado y 80 en total no se comparan.
     && (!s.loadMode || !set.loadMode || s.loadMode === set.loadMode));
   if (!prev.length) return [];

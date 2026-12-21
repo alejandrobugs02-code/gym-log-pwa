@@ -66,6 +66,7 @@ export function setEvent(row, { op = 'crear', ref, now } = {}) {
   if (row.plannedExerciseId || op !== 'crear') data.planned_exercise_id = row.plannedExerciseId || null;
   if (free || op !== 'crear') data.exercise_name = free ? row.exerciseName : null;
   if (row.loadMode || op !== 'crear') data.load_mode = row.loadMode || null;
+  if (row.machine || op !== 'crear') data.equipment_variant = row.machine || null;
   if (row.note) data.notes = row.note;
   return event({
     id: op === 'crear' ? row.id : undefined,

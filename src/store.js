@@ -4,7 +4,7 @@
 
 import * as db from './db.js';
 import {
-  normalizeSet, newSession, closeSession, nextDayId, newId, localDate, slotOf, nextSetIndex,
+  normalizeSet, newSession, closeSession, nextDayId, newId, localDate, slotOf, nextSetIndex, lastSessionSets,
 } from './model.js';
 import { CATALOG, DAY_BY_ID } from './catalog.js';
 import { exerciseInfo, isFree, resolveId } from './library.js';
@@ -13,7 +13,7 @@ import {
 } from './event-log.js';
 import { flushOutbox } from './sync.js';
 
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.4.0';
 export const EXPORT_SCHEMA = 1;
 
 export function canonicalMeasurementType(type) {
@@ -290,6 +290,19 @@ export function createStore() {
       return this.updateSession(sessionId, { swaps });
     },
 
+    /**
+     * Respuesta a «¿es la misma máquina?»: `machine` null es la de siempre. Marca las series de hoy
+     * de ese ejercicio en una sola escritura; las siguientes la heredan de la sesión.
+     */
+    async setMachine(sessionId, exerciseId, machine) {
+      const session = state.sessions.find((s) => s.id === sessionId);
+      if (!session) return;
+      const machines = { ...(session.machines || {}), [exerciseId]: machine };
+      const changed = this.setsOfExerciseInSession(sessionId, exerciseId).filter((s) => (s.machine || null) !== machine);
+      if (changed.length) await this.saveSets(changed.map(({ id }) => ({ id, machine })), { id: sessionId, machines });
+      else await this.updateSession(sessionId, { machines });
+    },
+
     /** Agrega (o quita) un ejercicio fuera del plan en esta sesión. */
     async setExtras(sessionId, extras) {
       return this.updateSession(sessionId, { extras });
@@ -301,6 +314,10 @@ export function createStore() {
       const { sessionId } = state.sets.find((s) => s.id === setIds[0]) || {};
       const session = state.sessions.find((s) => s.id === sessionId);
       const plan = session?.planSnapshot || [];
+      // La misma máquina que heredarán las siguientes: la respondida hoy o la de la última vez.
+      const answer = session?.machines?.[exerciseId];
+      const machine = answer !== undefined ? answer
+        : lastSessionSets(state.sets.filter((s) => s.sessionId !== sessionId), exerciseId)[0]?.machine || null;
       // Un ejercicio agregado hoy no reemplaza nada del plan: simplemente pasa a ser otro.
       const extra = plan.length > 0 && !plan.some((p) => p.exerciseId === slotId);
       const newSlot = extra ? exerciseId : slotId;
@@ -308,7 +325,7 @@ export function createStore() {
       const inputs = setIds.map((id) => {
         const previous = state.sets.find((s) => s.id === id);
         const input = {
-          id, exerciseId, exerciseName,
+          id, exerciseId, exerciseName, machine,
           // En una máquina escrita a mano él eligió qué peso anotaba: identificarla no lo cambia.
           loadMode: (isFree(previous.exerciseId) && previous.loadMode) || loadMode,
           plannedExerciseId: exerciseId === newSlot ? null : newSlot,

@@ -78,7 +78,7 @@ const LIFT_NOTE = {
 function liftRow(l) {
   const compare = l.before ? `${load(l.before)} → ${load(l.now)}` : load(l.now);
   // La serie mostrada es la mejor; los puntos usan hasta tres.
-  const note = LIFT_NOTE[l.kind] || '';
+  const note = (l.kind === 'nuevo' && l.machine ? 'Otra máquina: puntúa desde la próxima vez en ella' : LIFT_NOTE[l.kind]) || '';
   return `<div class="lg-lift">
     <span class="lp ${tone(l.points || 0)}">${l.points === undefined ? '·' : signed(l.points)}</span>
     <span><b>${esc(l.name)}</b><span class="small muted nums">${compare}${note ? `<br>${note}` : ''}</span></span>
@@ -163,6 +163,7 @@ export function leagueDetail(league) {
     <div class="card small lg-rules">
       <p>Cada ejercicio se compara con la última vez que lo hiciste ese mismo día de rutina. Una repetición más en todo da unos 15 a 20 puntos; una menos quita algo parecido.</p>
       <p>Subir de peso no resta aunque caigan un poco las repeticiones. Hasta dos repeticiones en reserva cuentan como hechas.</p>
+      <p>Si el peso salta mucho, la app pregunta si es la misma máquina. Con «Otra» empieza un historial aparte y esa sesión no quita puntos por ella.</p>
       <p>Tu nivel real sale de tus ejercicios de referencia y tu peso. Si tus puntos se alejan de él, los siguientes tiran de vuelta.</p>
       <p>Desde el día 15 sin registrar pierdes 5 por día y desde el 22, 10. Con más de 30 días el rango queda por recalificar.</p>
     </div>`;
