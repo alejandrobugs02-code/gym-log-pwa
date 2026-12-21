@@ -61,6 +61,11 @@ export function setEvent(row, { op = 'crear', ref, now } = {}) {
     data.weight_value = row.weight;
     data.weight_unit = row.unit;
   }
+  // Al corregir viajan también en null: así una serie puede volver al ejercicio del plan.
+  const free = (row.canonicalExerciseId || row.exerciseId).startsWith('libre-');
+  if (row.plannedExerciseId || op !== 'crear') data.planned_exercise_id = row.plannedExerciseId || null;
+  if (free || op !== 'crear') data.exercise_name = free ? row.exerciseName : null;
+  if (row.loadMode || op !== 'crear') data.load_mode = row.loadMode || null;
   if (row.note) data.notes = row.note;
   return event({
     id: op === 'crear' ? row.id : undefined,

@@ -83,6 +83,16 @@ export async function putMany(db, storeName, values) {
   return values;
 }
 
+/** Varias escrituras en una sola transacción: `[{ store, put } | { store, del }]`. Se aplican todas o ninguna. */
+export async function writeAll(db, changes) {
+  const tx = db.transaction([...new Set(changes.map((c) => c.store))], 'readwrite');
+  for (const c of changes) {
+    if (c.put) tx.objectStore(c.store).put(c.put);
+    else tx.objectStore(c.store).delete(c.del);
+  }
+  await txPromise(tx);
+}
+
 export async function del(db, storeName, key) {
   const tx = db.transaction(storeName, 'readwrite');
   tx.objectStore(storeName).delete(key);

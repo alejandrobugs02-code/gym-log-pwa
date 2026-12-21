@@ -21,15 +21,6 @@ export function fmtHours(hours) {
   return h ? `${h} h ${min} min` : `${min} min`;
 }
 
-/** Versión corta para las cifras grandes: 7.38 → "7h23", 8 → "8h". */
-export function fmtHoursCompact(hours) {
-  const full = fmtHours(hours);
-  if (full === '—') return full;
-  const [, h, min] = full.match(/^(?:(\d+) h)?\s*(?:(\d+) min)?$/) || [];
-  if (!h) return `${min}m`;
-  return min ? `${h}h${min.padStart(2, '0')}` : `${h}h`;
-}
-
 /** Horas y minutos escritos por separado → horas decimales (null si no hay nada). */
 export function hoursFromParts(h, min) {
   const hs = String(h ?? '').trim();
@@ -66,7 +57,7 @@ export function fmtSet(set) {
   if (set.kind === 'tiempo') {
     return `${fmtNum(set.duration ?? set.reps)} ${set.durationUnit || 'min'}`;
   }
-  const base = set.kind === 'peso_corporal' && !set.weight
+  const base = (set.kind === 'peso_corporal' || set.loadMode === 'lastre') && !set.weight
     ? `${set.reps} reps`
     : `${fmtWeight(set.weight, set.unit)} × ${set.reps}`;
   return set.rir === null || set.rir === undefined ? base : `${base} · RIR ${set.rir}`;
@@ -91,7 +82,7 @@ export function summarizeSets(sets) {
 export function fmtDateShort(iso) {
   if (!iso) return '';
   const [y, m, d] = String(iso).split('-').map(Number);
-  if (!y || !m || !d) return String(iso);
+  if (!y || !m || !d) return esc(iso);
   return `${d} ${MESES[m - 1]}`;
 }
 
@@ -101,7 +92,7 @@ export function relDay(iso, today) {
   const t = today || new Date();
   const base = new Date(t.getFullYear(), t.getMonth(), t.getDate());
   const [y, m, d] = String(iso).split('-').map(Number);
-  if (!y) return String(iso);
+  if (!y) return esc(iso);
   const then = new Date(y, m - 1, d);
   const days = Math.round((base - then) / 86400000);
   if (days === 0) return 'hoy';
@@ -134,29 +125,6 @@ export function prescriptionLine(item) {
   const reps = item.repMin === item.repMax ? `${item.repMin}` : `${item.repMin}-${item.repMax}`;
   const rir = item.rir === null || item.rir === undefined ? '' : ` · RIR ${item.rir}`;
   return `${item.sets}×${reps}${rir}`;
-}
-
-/**
- * Construye un sparkline SVG. Devuelve las rutas ya calculadas para no meter
- * lógica de geometría en la plantilla.
- */
-export function sparkline(values, width = 320, height = 120, pad = 18) {
-  const nums = (values || []).map(Number).filter(Number.isFinite);
-  if (nums.length === 0) return null;
-  const min = Math.min(...nums);
-  const max = Math.max(...nums);
-  const span = max - min || Math.max(1, max * 0.1);
-  const lo = min - span * 0.15;
-  const hi = max + span * 0.15;
-  const innerW = width - pad * 2;
-  const innerH = height - pad * 2;
-  const x = (i) => (nums.length === 1 ? width / 2 : pad + (i / (nums.length - 1)) * innerW);
-  const y = (v) => pad + innerH - ((v - lo) / (hi - lo)) * innerH;
-
-  const points = nums.map((v, i) => ({ x: +x(i).toFixed(2), y: +y(v).toFixed(2), v }));
-  const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ');
-  const area = `${line} L${points[points.length - 1].x} ${height - pad} L${points[0].x} ${height - pad} Z`;
-  return { points, line, area, min, max, width, height };
 }
 
 /** Escapa texto que se inserta en HTML (nombres de ejercicio, notas). */

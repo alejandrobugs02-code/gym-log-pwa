@@ -37,8 +37,8 @@
 </div>
 
 <nav class="tabs" aria-label="Secciones">
-  <button class="tab" data-tab="hoy" type="button"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/></svg></span><span>Hoy</span></button>
-  <button class="tab" data-tab="historial" type="button"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 16l4-5 4 3 6-8"/></svg></span><span>Historial</span></button>
+  <button class="tab" data-tab="hoy" type="button"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/></svg></span><span>Entrenar</span></button>
+  <button class="tab" data-tab="historial" type="button"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></span><span>Registros</span></button>
   <button class="tab" data-tab="cuerpo" type="button"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 10a4.5 4.5 0 0 1 7 0M12 10l1.5-2"/></svg></span><span>Cuerpo</span></button>
   <button class="tab" data-tab="ajustes" type="button"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span><span>Ajustes</span></button>
 </nav>
@@ -73,6 +73,17 @@
       <div style="height:10px"></div>
       <button class="btn-ghost" data-action="manual-sync" type="button" style="width:100%">Sincronizar ahora</button>
     </div>
+  </div>
+</div>
+
+<div id="sheet" class="modal sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="modal-backdrop" data-action="close-sheet"></div>
+  <div class="modal-card">
+    <div class="modal-header">
+      <h2 id="sheetTitle" class="modal-title">Cambiar por</h2>
+      <button class="btn-close" type="button" data-action="close-sheet" aria-label="Cerrar">✕</button>
+    </div>
+    <div id="sheetBody"></div>
   </div>
 </div>
 

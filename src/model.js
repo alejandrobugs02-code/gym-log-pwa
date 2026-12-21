@@ -95,6 +95,10 @@ export function normalizeSet(input = {}) {
     // Nombre denormalizado a propósito: si mañana el ejercicio sale de la
     // rutina, el historial sigue siendo legible sin depender del catálogo.
     exerciseName: input.exerciseName || String(input.exerciseId || 'desconocido'),
+    // Ejercicio del plan al que reemplaza este; null si es el del plan o un extra.
+    plannedExerciseId: input.plannedExerciseId ? String(input.plannedExerciseId) : null,
+    // Qué número se anotó (por lado, por mancuerna, total…): ver library.js.
+    loadMode: input.loadMode || null,
     setIndex: Math.max(1, Math.round(clampNum(input.setIndex, 1, 100, 1))),
     kind,
     weight,
@@ -146,6 +150,19 @@ export function closeSession(session, status = 'completed') {
   return { ...session, status, endedAt: new Date().toISOString() };
 }
 
+/** Puesto que ocupa la serie en la sesión: el ejercicio del plan, aunque se hiciera otro. */
+export function slotOf(set) {
+  return set.plannedExerciseId || set.exerciseId;
+}
+
+/** Primer número de serie libre: borrar una intermedia no deja dos con el mismo número. */
+export function nextSetIndex(sets) {
+  const used = new Set(sets.map((s) => s.setIndex));
+  let i = 1;
+  while (used.has(i)) i += 1;
+  return i;
+}
+
 /** Siguiente día de la secuencia. Calendario flexible: continúa donde quedó. */
 export function nextDayId(sequence, lastDayId) {
   if (!sequence || !sequence.length) return null;
@@ -177,13 +194,6 @@ export function lastSessionSets(sets, exerciseId) {
 export function lastSet(sets, exerciseId) {
   const last = lastSessionSets(sets, exerciseId);
   return last.length ? last[last.length - 1] : null;
-}
-
-/** Mejor serie histórica por e1RM (récord personal estimado). */
-export function bestSet(sets, exerciseId) {
-  const mine = sets.filter((s) => s.exerciseId === exerciseId && !s.isWarmup && s.kind === 'peso');
-  if (!mine.length) return null;
-  return mine.reduce((best, s) => ((s.e1rm || 0) > (best.e1rm || 0) ? s : best));
 }
 
 /**
@@ -234,59 +244,6 @@ export function suggestNext(prescription, previousSets, exercise) {
   };
 }
 
-/** Serie temporal por sesión para graficar progresión de un ejercicio. */
-export function exerciseHistory(sets, exerciseId) {
-  const mine = sets.filter((s) => s.exerciseId === exerciseId && !s.isWarmup);
-  const bySession = new Map();
-  for (const s of mine) {
-    const key = s.sessionId || s.date;
-    if (!bySession.has(key)) {
-      bySession.set(key, { key, date: s.date, sets: [], volumeKg: 0, topE1rm: 0, topWeightKg: 0 });
-    }
-    const g = bySession.get(key);
-    g.sets.push(s);
-    g.volumeKg = round(g.volumeKg + s.weightKg * s.reps, 2);
-    g.topE1rm = Math.max(g.topE1rm, s.e1rm || 0);
-    g.topWeightKg = Math.max(g.topWeightKg, s.weightKg || 0);
-  }
-  return [...bySession.values()]
-    .map((g) => ({ ...g, sets: g.sets.sort((a, b) => a.setIndex - b.setIndex) }))
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-}
-
-/**
- * Tendencia de un ejercicio comparando las primeras y últimas N sesiones por
- * e1RM. Responde "¿estoy progresando en esto?" sin necesidad de IA.
- */
-export function trend(sets, exerciseId, window = 3) {
-  const hist = exerciseHistory(sets, exerciseId).filter((h) => h.topE1rm > 0);
-  if (hist.length < 2) return { status: 'sin-datos', deltaKg: 0, sessions: hist.length };
-  const recent = hist.slice(-window);
-  const prior = hist.slice(-(window * 2), -window);
-  if (!prior.length) return { status: 'pocos-datos', deltaKg: 0, sessions: hist.length };
-  const avg = (xs) => xs.reduce((a, h) => a + h.topE1rm, 0) / xs.length;
-  const delta = round(avg(recent) - avg(prior), 2);
-  let status = 'estancado';
-  if (delta > 0.75) status = 'progresando';
-  else if (delta < -0.75) status = 'retrocediendo';
-  return { status, deltaKg: delta, sessions: hist.length };
-}
-
-/** Volumen (kg levantados) y series por grupo muscular en un rango de fechas. */
-export function volumeByMuscle(sets, exerciseById, fromDate, toDate) {
-  const out = {};
-  for (const s of sets) {
-    if (s.isWarmup || s.kind !== 'peso') continue;
-    if (fromDate && s.date < fromDate) continue;
-    if (toDate && s.date > toDate) continue;
-    const muscle = exerciseById[s.exerciseId]?.muscle || 'otro';
-    if (!out[muscle]) out[muscle] = { muscle, volumeKg: 0, sets: 0 };
-    out[muscle].volumeKg = round(out[muscle].volumeKg + s.weightKg * s.reps, 2);
-    out[muscle].sets += 1;
-  }
-  return Object.values(out).sort((a, b) => b.volumeKg - a.volumeKg);
-}
-
 /**
  * Récords que bate `set` frente a las series anteriores del mismo ejercicio.
  * La primera vez que se hace un ejercicio no hay récord: no hay contra qué.
@@ -295,7 +252,9 @@ export function volumeByMuscle(sets, exerciseById, fromDate, toDate) {
 export function personalRecords(previous, set) {
   if (!set || set.isWarmup || set.kind !== 'peso') return [];
   const prev = previous.filter((s) => s.exerciseId === set.exerciseId && s.id !== set.id
-    && !s.isWarmup && s.kind === 'peso');
+    && !s.isWarmup && s.kind === 'peso'
+    // 40 por lado y 80 en total no se comparan.
+    && (!s.loadMode || !set.loadMode || s.loadMode === set.loadMode));
   if (!prev.length) return [];
   const out = [];
   const topWeight = Math.max(...prev.map((s) => s.weightKg || 0));
@@ -308,72 +267,4 @@ export function personalRecords(previous, set) {
     if (set.reps > topReps) out.push({ type: 'reps', value: set.reps, before: topReps });
   }
   return out;
-}
-
-/** Series efectivas (sin calentamiento, de cualquier tipo) por grupo muscular en un rango. */
-export function setsByMuscle(sets, exerciseById, fromDate, toDate) {
-  const out = {};
-  for (const s of sets) {
-    if (s.isWarmup) continue;
-    if (fromDate && s.date < fromDate) continue;
-    if (toDate && s.date > toDate) continue;
-    const muscle = exerciseById[s.exerciseId]?.muscle || 'otro';
-    out[muscle] = (out[muscle] || 0) + 1;
-  }
-  return out;
-}
-
-/** Series por grupo muscular que la rutina prescribe en una semana (todos sus días). */
-export function plannedSetsByMuscle(days, exerciseById) {
-  const out = {};
-  for (const day of days) {
-    for (const p of day.plan || []) {
-      const muscle = exerciseById[p.exerciseId]?.muscle || 'otro';
-      out[muscle] = (out[muscle] || 0) + (Number(p.sets) || 0);
-    }
-  }
-  return out;
-}
-
-/**
- * Constancia por semanas (lunes a domingo) a partir de los días con al menos una serie.
- * Una semana cuenta como cumplida con ceil(goal × minRatio) días: 5 de 6 con la cadencia
- * mínima de mapa-fisico (training.cadence_min_ratio = 0.8).
- * La racha cuenta semanas cumplidas seguidas hacia atrás; la semana en curso suma solo
- * si ya está cumplida, y no la rompe mientras siga abierta.
- */
-export function weeklyConsistency(trainedDates, today = localDate(), { goal = 6, minRatio = 0.8, weeks = 8 } = {}) {
-  const minimum = Math.ceil(goal * minRatio);
-  const days = new Set(trainedDates);
-  const current = weekStart(today);
-  const countWeek = (start) => {
-    let n = 0;
-    for (let i = 0; i < 7; i += 1) if (days.has(addDays(start, i))) n += 1;
-    return n;
-  };
-  const history = [];
-  for (let i = weeks - 1; i >= 0; i -= 1) {
-    const start = addDays(current, -7 * i);
-    history.push({ start, count: countWeek(start) });
-  }
-  const thisWeek = history[history.length - 1];
-  let streak = thisWeek.count >= minimum ? 1 : 0;
-  const first = days.size ? [...days].sort()[0] : today;
-  for (let start = addDays(current, -7); start >= weekStart(first); start = addDays(start, -7)) {
-    if (countWeek(start) < minimum) break;
-    streak += 1;
-  }
-  const weekDays = Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(current, i);
-    return { date, trained: days.has(date), future: date > today };
-  });
-  return { goal, minimum, thisWeek: { ...thisWeek, days: weekDays }, streak, history };
-}
-
-export function sessionVolumeKg(sets) {
-  return round(
-    sets.filter((s) => !s.isWarmup && s.kind === 'peso')
-      .reduce((a, s) => a + s.weightKg * s.reps, 0),
-    2,
-  );
 }

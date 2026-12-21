@@ -3,8 +3,8 @@
 // Para cambiar la rutina: edita el YAML en Brain y vuelve a compilar.
 
 export const CATALOG = {
-  "releaseId": "rutina-6d-v4",
-  "routineVersion": "rutina-6d-v4",
+  "releaseId": "rutina-6d-v4.1",
+  "routineVersion": "rutina-6d-v4.1",
   "sequence": [
     "d1",
     "d2",
@@ -282,7 +282,7 @@ export const CATALOG = {
       "name": "Torso B",
       "plan": [
         {
-          "exerciseId": "press-inclinado-smith",
+          "exerciseId": "leverage-incline-chest-press",
           "order": 1,
           "sets": 4,
           "repMin": 8,
@@ -852,16 +852,16 @@ export const CATALOG = {
       "notes": ""
     },
     {
-      "id": "press-inclinado-smith",
-      "slug": "press-inclinado-smith",
+      "id": "leverage-incline-chest-press",
+      "slug": "leverage-incline-chest-press",
       "aliases": [
-        "press_inclinado_smith"
+        "press_inclinado_maquina_discos"
       ],
-      "name": "Press Inclinado en Smith (30°)",
+      "name": "Press Inclinado en Máquina de Discos",
       "muscle": "pecho",
       "equipment": "gym",
       "unit": "kg",
-      "stepKg": 2.0,
+      "stepKg": 2.5,
       "stepLb": 5,
       "durationUnit": null,
       "notes": ""

@@ -4,15 +4,16 @@
 
 import * as db from './db.js';
 import {
-  normalizeSet, newSession, closeSession, nextDayId, newId, localDate,
+  normalizeSet, newSession, closeSession, nextDayId, newId, localDate, slotOf, nextSetIndex,
 } from './model.js';
-import { CATALOG, DAY_BY_ID, EXERCISE_BY_ID } from './catalog.js';
+import { CATALOG, DAY_BY_ID } from './catalog.js';
+import { exerciseInfo, isFree, resolveId } from './library.js';
 import {
   annulEvent, measurementEvent, recoveryEvent, sessionEvent, setEvent, toNdjson,
 } from './event-log.js';
 import { flushOutbox } from './sync.js';
 
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.1.0';
 export const EXPORT_SCHEMA = 1;
 
 export function canonicalMeasurementType(type) {
@@ -28,6 +29,20 @@ const RECOVERY_TYPES = new Set(['sleep', 'steps', 'steps_week']);
 
 function logTipo(type) {
   return RECOVERY_TYPES.has(type) ? 'recuperacion' : 'medida';
+}
+
+// Un respaldo es un archivo de fuera: lo que se dibuja sin escapar tiene que ser número, id o fecha.
+const SAFE_ID = /^[\w.:-]+$/;
+const SAFE_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const numberOrNull = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+
+function cleanSession(raw) {
+  const planSnapshot = (Array.isArray(raw.planSnapshot) ? raw.planSnapshot : []).map((p) => ({
+    ...p,
+    ...Object.fromEntries(['sets', 'repMin', 'repMax', 'rir', 'restSec'].map((k) => [k, numberOrNull(p[k])])),
+    ...(p.durationUnit ? { durationUnit: String(p.durationUnit).replace(/\W/g, '') } : {}),
+  }));
+  return { ...raw, planSnapshot };
 }
 
 export function createStore() {
@@ -48,6 +63,15 @@ export function createStore() {
     for (const fn of listeners) fn(state);
   }
 
+  // Las escrituras que tocan la cola van de una en una: la sincronización no
+  // puede guardar ni enviar un evento cuya serie todavía no está en disco.
+  let queue = Promise.resolve();
+  const inOrder = (task) => {
+    const run = queue.then(task);
+    queue = run.catch(() => {});
+    return run;
+  };
+
   return {
     state,
     subscribe(fn) {
@@ -67,7 +91,13 @@ export function createStore() {
         db.getMeta(conn, 'syncEndpoint', ''),
         db.getMeta(conn, 'syncToken', ''),
       ]);
-      state.sets = sets;
+      // Una máquina escrita a mano que ya se identificó se junta con su ejercicio
+      // real. Solo en memoria: lo guardado conserva lo que se escribió.
+      state.sets = sets.map((s) => {
+        const id = resolveId(s.exerciseId);
+        return s.exerciseId.startsWith('libre-') && id !== s.exerciseId
+          ? { ...s, exerciseId: id, exerciseName: exerciseInfo(id).name } : s;
+      });
       state.sessions = sessions;
       state.measurements = measurements.map((row) => ({
         ...row,
@@ -90,19 +120,38 @@ export function createStore() {
     },
 
     async queueEvent(item) {
-      state.eventOutbox.push(item);
-      await db.setMeta(conn, 'eventOutbox', state.eventOutbox);
+      await inOrder(async () => {
+        state.eventOutbox.push(item);
+        await db.setMeta(conn, 'eventOutbox', state.eventOutbox);
+      });
       // Auto-sincronización transparente en segundo plano
-      try {
-        flushOutbox(this).catch(() => {});
-      } catch (_) { /* noop */ }
+      flushOutbox(this).catch(() => {});
       return item;
+    },
+
+    /**
+     * `plan` calcula filas, eventos y estado nuevo; se escriben en una transacción
+     * y solo entonces pasan a la memoria. Un fallo no deja nada a medias ni por enviar.
+     */
+    async commit(plan) {
+      const result = await inOrder(async () => {
+        const { changes, events, next, value } = plan();
+        const eventOutbox = [...state.eventOutbox, ...events];
+        await db.writeAll(conn, [...changes, { store: db.STORES.meta, put: { key: 'eventOutbox', value: eventOutbox } }]);
+        Object.assign(state, next, { eventOutbox });
+        return value;
+      });
+      flushOutbox(this).catch(() => {});
+      emit();
+      return result;
     },
 
     async removeEventsFromOutbox(eventIds) {
       const idSet = new Set(eventIds);
-      state.eventOutbox = state.eventOutbox.filter((e) => !idSet.has(e.id));
-      await db.setMeta(conn, 'eventOutbox', state.eventOutbox);
+      await inOrder(async () => {
+        state.eventOutbox = state.eventOutbox.filter((e) => !idSet.has(e.id));
+        await db.setMeta(conn, 'eventOutbox', state.eventOutbox);
+      });
       emit();
     },
 
@@ -216,13 +265,71 @@ export function createStore() {
       return true;
     },
 
-    async setSessionNote(sessionId, note) {
-      const i = state.sessions.findIndex((s) => s.id === sessionId);
-      if (i === -1) return null;
-      state.sessions[i] = { ...state.sessions[i], note: String(note || '').slice(0, 2000) };
-      await db.put(conn, db.STORES.sessions, state.sessions[i]);
+    async updateSession(sessionId, changes) {
+      const updated = await inOrder(async () => {
+        const i = state.sessions.findIndex((s) => s.id === sessionId);
+        if (i === -1) return null;
+        state.sessions[i] = { ...state.sessions[i], ...changes };
+        await db.put(conn, db.STORES.sessions, state.sessions[i]);
+        return state.sessions[i];
+      });
       emit();
-      return state.sessions[i];
+      return updated;
+    },
+
+    /**
+     * Cambia el ejercicio de un puesto del plan solo en esta sesión; `null` vuelve
+     * al del plan. El plan guardado no se toca: el cambio viaja en cada serie.
+     */
+    async swapExercise(sessionId, slotId, exercise) {
+      const session = state.sessions.find((s) => s.id === sessionId);
+      if (!session) return null;
+      const swaps = { ...(session.swaps || {}) };
+      if (exercise && exercise.exerciseId !== slotId) swaps[slotId] = exercise;
+      else delete swaps[slotId];
+      return this.updateSession(sessionId, { swaps });
+    },
+
+    /** Agrega (o quita) un ejercicio fuera del plan en esta sesión. */
+    async setExtras(sessionId, extras) {
+      return this.updateSession(sessionId, { extras });
+    },
+
+    /** Pasa series ya guardadas a otro ejercicio: se anotaron antes de cambiarlo. */
+    async reassignSets(setIds, slotId, exercise) {
+      const { exerciseId, exerciseName, loadMode = null } = exercise;
+      const { sessionId } = state.sets.find((s) => s.id === setIds[0]) || {};
+      const session = state.sessions.find((s) => s.id === sessionId);
+      const plan = session?.planSnapshot || [];
+      // Un ejercicio agregado hoy no reemplaza nada del plan: simplemente pasa a ser otro.
+      const extra = plan.length > 0 && !plan.some((p) => p.exerciseId === slotId);
+      const newSlot = extra ? exerciseId : slotId;
+      const taken = newSlot === slotId ? [] : [...this.setsOfSlot(sessionId, newSlot)];
+      const inputs = setIds.map((id) => {
+        const previous = state.sets.find((s) => s.id === id);
+        const input = {
+          id, exerciseId, exerciseName,
+          // En una máquina escrita a mano él eligió qué peso anotaba: identificarla no lo cambia.
+          loadMode: (isFree(previous.exerciseId) && previous.loadMode) || loadMode,
+          plannedExerciseId: exerciseId === newSlot ? null : newSlot,
+        };
+        if (newSlot !== slotId) {
+          input.setIndex = nextSetIndex(taken);
+          taken.push(input);
+        }
+        return input;
+      });
+      let updated = null;
+      if (setIds.length && extra && session.extras) {
+        const rest = session.extras.filter((e) => e.exerciseId !== slotId && e.exerciseId !== exerciseId);
+        const planned = plan.some((p) => p.exerciseId === exerciseId);
+        updated = { id: session.id, extras: planned ? rest : [...rest, { exerciseId, exerciseName }] };
+      }
+      return this.saveSets(inputs, updated);
+    },
+
+    async setSessionNote(sessionId, note) {
+      return this.updateSession(sessionId, { note: String(note || '').slice(0, 2000) });
     },
 
     // --- series ---
@@ -237,36 +344,68 @@ export function createStore() {
       return this.setsOfSession(sessionId).filter((s) => s.exerciseId === exerciseId);
     },
 
+    /** Series de un puesto del plan, se hayan hecho con ese ejercicio o con un sustituto. */
+    setsOfSlot(sessionId, slotId) {
+      return this.setsOfSession(sessionId).filter((s) => slotOf(s) === slotId);
+    },
+
     /** Guarda una serie. Nunca falla por validación: normaliza y persiste. */
     async saveSet(input) {
-      const exercise = EXERCISE_BY_ID[input.exerciseId];
-      const previous = state.sets.find((s) => s.id === input.id);
-      const set = normalizeSet({
-        ...input,
-        exerciseName: input.exerciseName || (exercise ? exercise.name : input.exerciseId),
-      });
-      set.canonicalExerciseId = exercise ? exercise.id : set.exerciseId;
-      set.routineVersion = input.routineVersion || previous?.routineVersion
-        || this.activeSession()?.routineVersion || CATALOG.routineVersion;
-      const logEvent = setEvent(set, previous
-        ? { op: 'corregir', ref: previous.logRef || previous.id }
-        : {});
-      set.logRef = logEvent.id;
-      const i = state.sets.findIndex((s) => s.id === set.id);
-      if (i === -1) state.sets.push(set);
-      else state.sets[i] = { ...state.sets[i], ...set };
-      await db.put(conn, db.STORES.sets, set);
-      await this.queueEvent(logEvent);
-      emit();
+      const [set] = await this.saveSets([input]);
       return set;
     },
 
+    /** Varias series (y los cambios de su sesión, si hay) en una sola escritura. */
+    async saveSets(inputs, sessionPatch = null) {
+      if (!inputs.length) return [];
+      return this.commit(() => {
+        const events = [];
+        const rows = inputs.map((input) => {
+          const previous = state.sets.find((s) => s.id === input.id);
+          // Corregir una serie antigua cambia lo escrito y conserva su fecha y su hora.
+          const merged = previous ? { ...previous, ...input } : input;
+          const exercise = exerciseInfo(merged.exerciseId, merged.exerciseName);
+          const set = normalizeSet({ ...merged, exerciseName: exercise.name });
+          set.canonicalExerciseId = exercise.id;
+          set.routineVersion = input.routineVersion || previous?.routineVersion
+            || this.activeSession()?.routineVersion || CATALOG.routineVersion;
+          const logEvent = setEvent(set, previous
+            ? { op: 'corregir', ref: previous.logRef || previous.id }
+            : {});
+          set.logRef = logEvent.id;
+          events.push(logEvent);
+          return set;
+        });
+        const current = sessionPatch && state.sessions.find((s) => s.id === sessionPatch.id);
+        const session = current ? { ...current, ...sessionPatch } : null;
+        const byId = new Map(rows.map((r) => [r.id, r]));
+        const known = new Set(state.sets.map((s) => s.id));
+        return {
+          events,
+          value: rows,
+          changes: [
+            ...rows.map((put) => ({ store: db.STORES.sets, put })),
+            ...(session ? [{ store: db.STORES.sessions, put: session }] : []),
+          ],
+          next: {
+            sets: [...state.sets.map((s) => byId.get(s.id) || s), ...rows.filter((r) => !known.has(r.id))],
+            ...(session ? { sessions: state.sessions.map((s) => (s.id === session.id ? session : s)) } : {}),
+          },
+        };
+      });
+    },
+
     async deleteSet(setId) {
-      const previous = state.sets.find((s) => s.id === setId);
-      state.sets = state.sets.filter((s) => s.id !== setId);
-      await db.del(conn, db.STORES.sets, setId);
-      if (previous) await this.queueEvent(annulEvent({ tipo: 'serie', fecha: previous.date, ref: previous.logRef || previous.id }));
-      emit();
+      if (!state.sets.some((s) => s.id === setId)) return;
+      await this.commit(() => {
+        const previous = state.sets.find((s) => s.id === setId);
+        return {
+          changes: [{ store: db.STORES.sets, del: setId }],
+          events: previous
+            ? [annulEvent({ tipo: 'serie', fecha: previous.date, ref: previous.logRef || previous.id })] : [],
+          next: { sets: state.sets.filter((s) => s.id !== setId) },
+        };
+      });
     },
 
     // --- medidas corporales ---
@@ -372,7 +511,7 @@ export function createStore() {
         const byId = new Map(arr.map((x) => [x.id, x]));
         const toPut = [];
         for (const raw of incoming || []) {
-          if (!raw || !raw.id) { report.skipped += 1; continue; }
+          if (!raw || !SAFE_ID.test(raw.id) || (raw.date && !SAFE_DATE.test(raw.date))) { report.skipped += 1; continue; }
           if (byId.has(raw.id)) { report.skipped += 1; continue; }
           const row = normalize ? normalize(raw) : raw;
           byId.set(row.id, row);
@@ -383,14 +522,14 @@ export function createStore() {
         return toPut.length;
       };
 
-      report.sessions = await mergeInto(state.sessions, payload.sessions, db.STORES.sessions);
+      report.sessions = await mergeInto(state.sessions, payload.sessions, db.STORES.sessions, cleanSession);
       report.sets = await mergeInto(state.sets, payload.sets, db.STORES.sets,
         (r) => normalizeSet({ ...r, createdAt: r.createdAt }));
       report.measurements = await mergeInto(
         state.measurements,
         payload.measurements,
         db.STORES.measurements,
-        (row) => ({ ...row, type: canonicalMeasurementType(row.type) }),
+        (row) => ({ ...row, value: Number(row.value) || 0, type: canonicalMeasurementType(row.type) }),
       );
 
       emit();
